@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}MealBridge — share surplus meals{% endblock %}
+
+{% block content %}
+<section class="hero">
+    <h1>Good food, shared where it's needed.</h1>
+    <p>MealBridge connects meal donors with community groups so surplus meals
+       reach people instead of bins.</p>
+    <div class="hero-actions">
+        {% if current_user %}
+            <a class="btn btn-primary" href="{{ url_for('dashboard') }}">Go to dashboard</a>
+        {% else %}
+            <a class="btn btn-primary" href="{{ url_for('register') }}">Get started</a>
+            <a class="btn btn-ghost" href="{{ url_for('login') }}">Log in</a>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}

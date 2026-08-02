@@ -1,0 +1,12 @@
+.venv/
+.idea/
+__pycache__/
+*.pyc
+.env
+
+# Uploaded meal photos
+static/uploads/
+
+# Firebase private keys — never commit these.
+serviceAccount.json
+serviceAccountKey.json

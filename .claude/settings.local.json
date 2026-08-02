@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(/Users/ejinchung/PycharmProjects/MealBridge/.venv/bin/python --version)",
+      "Bash(/Users/ejinchung/PycharmProjects/MealBridge/.venv/bin/pip list *)",
+      "Bash(.venv/bin/pip install *)",
+      "Bash(.venv/bin/python -c ' *)"
+    ]
+  }
+}
