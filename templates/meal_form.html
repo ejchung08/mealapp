@@ -1,47 +1,62 @@
 {% extends "base.html" %}
-{% block title %}Share a meal · MealBridge{% endblock %}
+{% block title %}{{ 'Request a meal' if is_request else 'Share a meal' }} · MealBridge{% endblock %}
 
 {% block content %}
 <div class="auth-wrap">
     <section class="auth-card auth-card-wide">
-        <h1>Share a meal</h1>
+        <h1>{{ 'Request a meal' if is_request else 'Share a meal' }}</h1>
         <p class="auth-sub">Only the approximate area is shown publicly.</p>
 
         <form method="post" enctype="multipart/form-data" novalidate data-validate>
-            <label for="title">What are you sharing?</label>
+            <label for="title">{{ 'What do you need?' if is_request else 'What are you sharing?' }}</label>
             <input type="text" id="title" name="title" value="{{ form.get('title', '') }}"
-                   placeholder="e.g. Vegetable curry and rice" required autofocus>
+                   placeholder="e.g. {{ 'Warm dinner for a family of four' if is_request else 'Vegetable curry and rice' }}"
+                   required autofocus>
 
-            <label for="location">Pickup location</label>
+            <label for="location">{{ 'Your area' if is_request else 'Pickup location' }}</label>
             <input type="text" id="location" name="location" value="{{ form.get('location', '') }}"
                    placeholder="Street, district, city" required>
-            <p class="field-hint">Community members only see the district and city.</p>
+            <p class="field-hint">Others only see the district and city.</p>
 
             <div class="field-row">
                 <div>
-                    <label for="servings">Servings <span class="optional">(optional)</span></label>
-                    <input type="text" id="servings" name="servings"
-                           value="{{ form.get('servings', '') }}" placeholder="e.g. 20 people">
+                    <label for="pickup_date">Pickup day <span class="optional">(optional)</span></label>
+                    <input type="date" id="pickup_date" name="pickup_date"
+                           value="{{ form.get('pickup_date', '') }}" min="{{ today }}">
                 </div>
                 <div>
                     <label for="pickup_time">Pickup time <span class="optional">(optional)</span></label>
-                    <input type="text" id="pickup_time" name="pickup_time"
-                           value="{{ form.get('pickup_time', '') }}" placeholder="e.g. Today 18:00–20:00">
+                    <input type="time" id="pickup_time" name="pickup_time"
+                           value="{{ form.get('pickup_time', '') }}">
                 </div>
             </div>
 
+            <div class="field-row">
+                <div>
+                    <label for="expires_on">Take this post down after</label>
+                    <input type="date" id="expires_on" name="expires_on"
+                           value="{{ form.get('expires_on', '') }}" min="{{ today }}" required>
+                </div>
+                <div>
+                    <label for="servings">{{ 'People to feed' if is_request else 'Servings' }} <span class="optional">(optional)</span></label>
+                    <input type="text" id="servings" name="servings"
+                           value="{{ form.get('servings', '') }}" placeholder="e.g. {{ '4 people' if is_request else '20 people' }}">
+                </div>
+            </div>
+            <p class="field-hint">The post stays up all of that day, then disappears from the feed on its own.</p>
+
             <label for="description">Notes <span class="optional">(optional)</span></label>
             <textarea id="description" name="description" rows="3"
-                      placeholder="Allergens, packaging, anything worth knowing">{{ form.get('description', '') }}</textarea>
+                      placeholder="{{ 'Dietary needs, allergies, anything worth knowing' if is_request else 'Allergens, packaging, anything worth knowing' }}">{{ form.get('description', '') }}</textarea>
 
             <label for="image">Photo <span class="optional">(optional, max 5 MB)</span></label>
             <input type="file" id="image" name="image" accept="image/png,image/jpeg,image/gif,image/webp">
             <img class="image-preview" data-preview hidden alt="Selected photo preview">
 
-            <button type="submit" class="btn btn-primary btn-block">Share meal</button>
+            <button type="submit" class="btn btn-primary btn-block">{{ 'Post request' if is_request else 'Share meal' }}</button>
         </form>
 
-        <p class="auth-alt"><a href="{{ url_for('dashboard') }}">Back to shared meals</a></p>
+        <p class="auth-alt"><a href="{{ url_for('dashboard') }}">Back to the feed</a></p>
     </section>
 </div>
 {% endblock %}

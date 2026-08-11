@@ -2,7 +2,7 @@
 import os
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from functools import wraps
 
 from dotenv import load_dotenv
@@ -46,15 +46,8 @@ def login_required(view):
     return wrapped
 
 
-def donor_required(view):
-    @wraps(view)
-    def wrapped(*args, **kwargs):
-        if session.get("user", {}).get("role") != "donor":
-            flash("Only meal donors can share a meal.", "error")
-            return redirect(url_for("dashboard"))
-        return view(*args, **kwargs)
-
-    return login_required(wrapped)
+# Donors see what community members are asking for, and vice versa.
+OPPOSITE_ROLE = {"donor": "community", "community": "donor"}
 
 
 @app.context_processor
@@ -87,6 +80,23 @@ def brief_address(value):
     words = [w for w in parts[0].split() if not w[:1].isdigit()]
     brief = " ".join(words[:2])
     return brief or parts[0]
+
+
+def _parse_date(value):
+    """Parse a 'YYYY-MM-DD' form value into a date, or None if unusable."""
+    try:
+        return date.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+
+
+@app.template_filter("on_date")
+def on_date(value):
+    """Render a 'YYYY-MM-DD' post field as 'Wed 12 Aug'."""
+    day = _parse_date(value)
+    if day is None:
+        return value or ""
+    return day.strftime("%a %d %b")
 
 
 @app.template_filter("time_ago")
@@ -218,7 +228,9 @@ def dashboard():
         session.clear()
         flash("Your account could not be found. Please log in again.", "error")
         return redirect(url_for("login"))
-    return render_template("dashboard.html", user=user, meals=models.list_meals())
+
+    meals = models.list_meals(author_role=OPPOSITE_ROLE.get(user["role"]))
+    return render_template("dashboard.html", user=user, meals=meals)
 
 
 def _save_image(file_storage):
@@ -241,19 +253,43 @@ def _save_image(file_storage):
 
 
 @app.route("/meals/new", methods=["GET", "POST"])
-@donor_required
+@login_required
 def new_meal():
     user = models.get_by_uid(session["uid"])
+    if user is None:
+        session.clear()
+        flash("Your account could not be found. Please log in again.", "error")
+        return redirect(url_for("login"))
+
+    is_request = user["role"] == "community"
     form = {}
     if request.method == "POST":
-        fields = ["title", "location", "servings", "pickup_time", "description"]
+        fields = ["title", "location", "servings", "pickup_date", "pickup_time",
+                  "expires_on", "description"]
         form = {key: request.form.get(key, "").strip() for key in fields}
 
         errors = []
         if not form["title"]:
             errors.append("Please give the meal a title.")
         if not form["location"]:
-            errors.append("Please enter a pickup location.")
+            errors.append(
+                "Please enter your area."
+                if is_request
+                else "Please enter a pickup location."
+            )
+
+        today = datetime.now(timezone.utc).date()
+        pickup_day = _parse_date(form["pickup_date"])
+        if form["pickup_date"] and pickup_day is None:
+            errors.append("Please enter a valid pickup date.")
+
+        expiry_day = _parse_date(form["expires_on"])
+        if expiry_day is None:
+            errors.append("Please choose the date this post should come down.")
+        elif expiry_day < today:
+            errors.append("The expiry date cannot be in the past.")
+        elif pickup_day and pickup_day > expiry_day:
+            errors.append("The pickup date is after the post expires.")
 
         image = ""
         if not errors:
@@ -266,13 +302,24 @@ def new_meal():
             for message in errors:
                 flash(message, "error")
         else:
-            models.create_meal(donor=user, image=image, **form)
-            flash("Your meal has been shared.", "success")
+            models.create_meal(author=user, image=image, **form)
+            flash(
+                "Your request has been posted."
+                if is_request
+                else "Your meal has been shared.",
+                "success",
+            )
             return redirect(url_for("dashboard"))
 
-    # Pre-fill the location with the donor's registered pickup location.
-    form.setdefault("location", user.get("location", ""))
-    return render_template("meal_form.html", form=form)
+    # Pre-fill with the location the user registered: a donor's pickup point,
+    # or a community member's own address.
+    form.setdefault("location", user.get("location") or user.get("address", ""))
+    return render_template(
+        "meal_form.html",
+        form=form,
+        is_request=is_request,
+        today=datetime.now(timezone.utc).date().isoformat(),
+    )
 
 
 @app.errorhandler(413)

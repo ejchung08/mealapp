@@ -1,21 +1,27 @@
 {% extends "base.html" %}
-{% block title %}Shared meals · MealBridge{% endblock %}
+{% set is_donor = current_user.role == 'donor' %}
+{# Donors browse community requests; community members browse shared meals. #}
+{% set feed_title = 'Meal requests' if is_donor else 'Shared meals' %}
+{% set post_label = 'Share a meal' if is_donor else 'Request a meal' %}
+{% block title %}{{ feed_title }} · MealBridge{% endblock %}
 
 {% block content %}
 <section class="feed-header">
     <div>
-        <h1>Shared meals</h1>
+        <h1>{{ feed_title }}</h1>
         <p class="muted">
-            {% if meals %}
+            {% if meals and is_donor %}
+                {{ meals|length }} open request{{ 's' if meals|length != 1 }} right now.
+            {% elif meals %}
                 {{ meals|length }} meal{{ 's' if meals|length != 1 }} available right now.
+            {% elif is_donor %}
+                Requests from community members will appear here.
             {% else %}
                 Meals shared by donors will appear here.
             {% endif %}
         </p>
     </div>
-    {% if current_user.role == 'donor' %}
-        <a class="btn btn-primary" href="{{ url_for('new_meal') }}">Share a meal</a>
-    {% endif %}
+    <a class="btn btn-primary" href="{{ url_for('new_meal') }}">{{ post_label }}</a>
 </section>
 
 {% if meals %}
@@ -37,17 +43,24 @@
                     </p>
                     {% if meal.servings %}
                         <p class="meal-meta">
-                            <span class="meal-icon" aria-hidden="true">🍽</span>Serves {{ meal.servings }}
+                            <span class="meal-icon" aria-hidden="true">🍽</span>
+                            {{ 'For' if is_donor else 'Serves' }} {{ meal.servings }}
                         </p>
                     {% endif %}
-                    {% if meal.pickup_time %}
+                    {% if meal.pickup_date or meal.pickup_time %}
                         <p class="meal-meta">
-                            <span class="meal-icon" aria-hidden="true">🕒</span>{{ meal.pickup_time }}
+                            <span class="meal-icon" aria-hidden="true">🕒</span>
+                            {{ meal.pickup_date|on_date }}{% if meal.pickup_date and meal.pickup_time %} · {% endif %}{{ meal.pickup_time }}
+                        </p>
+                    {% endif %}
+                    {% if meal.expires_on %}
+                        <p class="meal-meta muted">
+                            <span class="meal-icon" aria-hidden="true">⏳</span>Until {{ meal.expires_on|on_date }}
                         </p>
                     {% endif %}
                 </div>
                 <footer class="meal-foot">
-                    <span>{{ meal.donor_name }}</span>
+                    <span>{{ meal.author_name }}</span>
                     <time datetime="{{ meal.created_at }}">{{ meal.created_at|time_ago }}</time>
                 </footer>
             </li>
@@ -56,13 +69,13 @@
 {% else %}
     <div class="empty-state">
         <p class="empty-mark" aria-hidden="true">🍲</p>
-        <h2>No meals shared yet</h2>
-        {% if current_user.role == 'donor' %}
-            <p class="muted">Be the first — share a meal you have spare.</p>
-            <a class="btn btn-primary" href="{{ url_for('new_meal') }}">Share a meal</a>
+        <h2>{{ 'No requests yet' if is_donor else 'No meals shared yet' }}</h2>
+        {% if is_donor %}
+            <p class="muted">Nobody has asked for a meal yet — you can still share one.</p>
         {% else %}
-            <p class="muted">Check back soon. Donors post surplus meals here.</p>
+            <p class="muted">Check back soon, or tell donors what you need.</p>
         {% endif %}
+        <a class="btn btn-primary" href="{{ url_for('new_meal') }}">{{ post_label }}</a>
     </div>
 {% endif %}
 {% endblock %}

@@ -155,6 +155,8 @@ label {
 input[type="text"],
 input[type="email"],
 input[type="tel"],
+input[type="date"],
+input[type="time"],
 input[type="password"] {
     width: 100%;
     padding: .7rem .85rem;

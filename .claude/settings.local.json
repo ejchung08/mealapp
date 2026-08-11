@@ -4,7 +4,9 @@
       "Bash(/Users/ejinchung/PycharmProjects/MealBridge/.venv/bin/python --version)",
       "Bash(/Users/ejinchung/PycharmProjects/MealBridge/.venv/bin/pip list *)",
       "Bash(.venv/bin/pip install *)",
-      "Bash(.venv/bin/python -c ' *)"
+      "Bash(.venv/bin/python -c ' *)",
+      "Bash(PYTHONPATH=. .venv/bin/python /private/tmp/claude-501/-Users-ejinchung-Documents-GitHub-mealapp/c9dfdd08-4454-4953-9d69-e46a96ab004f/scratchpad/check_feed.py)",
+      "Bash(PYTHONPATH=. .venv/bin/python -c ' *)"
     ]
   }
 }
