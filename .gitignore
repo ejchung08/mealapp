@@ -10,3 +10,6 @@ static/uploads/
 # Firebase private keys — never commit these.
 serviceAccount.json
 serviceAccountKey.json
+
+# Cached geocoding results (rebuilt on demand)
+.geocache.json

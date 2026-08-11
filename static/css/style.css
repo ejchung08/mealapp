@@ -157,6 +157,7 @@ input[type="email"],
 input[type="tel"],
 input[type="date"],
 input[type="time"],
+input[type="number"],
 input[type="password"] {
     width: 100%;
     padding: .7rem .85rem;
@@ -169,7 +170,21 @@ input[type="password"] {
     transition: border-color .15s, box-shadow .15s;
 }
 
-input:focus {
+select {
+    width: 100%;
+    padding: .7rem .85rem;
+    font: inherit;
+    color: var(--ink);
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+}
+
+/* Form selects sit in the same flow as text inputs; feed selects do not. */
+form[data-validate] select { margin-bottom: 1.1rem; }
+
+input:focus,
+select:focus {
     outline: none;
     border-color: var(--green);
     box-shadow: 0 0 0 3px rgba(47, 143, 91, .16);
@@ -334,6 +349,105 @@ input.invalid {
 }
 
 .feed-header p { margin: 0; }
+
+/* Search, filter, and sort controls above the feed. */
+.feed-controls {
+    margin: 0 0 1.75rem;
+    padding: 1rem 1.1rem .5rem;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+}
+
+.feed-controls input[type="search"] {
+    width: 100%;
+    padding: .7rem .85rem;
+    margin-bottom: .9rem;
+    font: inherit;
+    color: var(--ink);
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+}
+
+.feed-controls input[type="search"]:focus,
+.feed-controls select:focus {
+    outline: none;
+    border-color: var(--green);
+    box-shadow: 0 0 0 3px rgba(47, 143, 91, .16);
+}
+
+.feed-selects {
+    display: grid;
+    /* The sort column is wider so its longest option is not clipped. */
+    grid-template-columns: 1fr 1fr 1.35fr auto;
+    align-items: end;
+    gap: .75rem;
+}
+
+.feed-selects label {
+    display: block;
+    margin-bottom: .3rem;
+    font-size: .82rem;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.feed-actions {
+    display: flex;
+    gap: .5rem;
+    margin-bottom: 1.1rem;
+}
+
+/* Screen-reader-only label for the search box. */
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+.feed-section {
+    margin: 0 0 .2rem;
+    font-size: 1.15rem;
+}
+
+.feed-section-note {
+    margin: 0 0 1rem;
+    font-size: .88rem;
+}
+
+/* The recommended row sits above the rest of the feed. */
+.meal-grid + .feed-section { margin-top: 2rem; }
+
+.meal-card-pick { border-color: var(--green); }
+
+.meal-reason {
+    position: absolute;
+    left: .5rem;
+    right: .5rem;
+    bottom: .5rem;
+    margin: 0;
+    padding: .3rem .55rem;
+    font-size: .75rem;
+    font-weight: 600;
+    color: #fff;
+    background: rgba(47, 143, 91, .92);
+    border-radius: 8px;
+}
+
+.meal-tag {
+    display: inline-block;
+    margin: 0 0 .5rem;
+    padding: .15rem .55rem;
+    font-size: .75rem;
+    font-weight: 600;
+    color: var(--green);
+    background: #eaf1ec;
+    border-radius: 999px;
+}
 
 .meal-grid {
     list-style: none;
@@ -555,6 +669,11 @@ input[type="file"] {
     .site-nav { gap: .6rem; }
     .site-nav a { white-space: nowrap; font-size: .92rem; }
     .feed-header h1 { font-size: 1.45rem; }
+    /* Two filters per row; sort and the buttons get their own full-width rows
+       so the longest sort option still fits. */
+    .feed-selects { grid-template-columns: 1fr 1fr; }
+    .feed-selects > :nth-child(3),
+    .feed-actions { grid-column: 1 / -1; }
     .meal-body { padding: .8rem .85rem .5rem; }
     .meal-foot { padding: .6rem .85rem .75rem; }
     .meal-title { font-size: .95rem; }

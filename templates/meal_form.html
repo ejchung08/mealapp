@@ -13,6 +13,14 @@
                    placeholder="e.g. {{ 'Warm dinner for a family of four' if is_request else 'Vegetable curry and rice' }}"
                    required autofocus>
 
+            <label for="category">Kind of food</label>
+            <select id="category" name="category" required>
+                <option value="" {{ 'selected' if not form.get('category') }}>Choose one…</option>
+                {% for key, label in categories.items() %}
+                    <option value="{{ key }}" {{ 'selected' if form.get('category') == key }}>{{ label }}</option>
+                {% endfor %}
+            </select>
+
             <label for="location">{{ 'Your area' if is_request else 'Pickup location' }}</label>
             <input type="text" id="location" name="location" value="{{ form.get('location', '') }}"
                    placeholder="Street, district, city" required>
@@ -39,8 +47,8 @@
                 </div>
                 <div>
                     <label for="servings">{{ 'People to feed' if is_request else 'Servings' }} <span class="optional">(optional)</span></label>
-                    <input type="text" id="servings" name="servings"
-                           value="{{ form.get('servings', '') }}" placeholder="e.g. {{ '4 people' if is_request else '20 people' }}">
+                    <input type="number" id="servings" name="servings" min="1" step="1"
+                           value="{{ form.get('servings', '') }}" placeholder="e.g. {{ '4' if is_request else '20' }}">
                 </div>
             </div>
             <p class="field-hint">The post stays up all of that day, then disappears from the feed on its own.</p>

@@ -3,17 +3,68 @@
 {# Donors browse community requests; community members browse shared meals. #}
 {% set feed_title = 'Meal requests' if is_donor else 'Shared meals' %}
 {% set post_label = 'Share a meal' if is_donor else 'Request a meal' %}
+{% set total = meals|length + recommended|length %}
 {% block title %}{{ feed_title }} · MealBridge{% endblock %}
+
+{% macro meal_card(meal) %}
+    <li class="meal-card{{ ' meal-card-pick' if meal.reason }}">
+        <div class="meal-thumb">
+            {% if meal.image %}
+                <img src="{{ url_for('static', filename='uploads/' ~ meal.image) }}"
+                     alt="{{ meal.title }}" loading="lazy">
+            {% else %}
+                <span class="meal-thumb-placeholder" aria-hidden="true">🍲</span>
+            {% endif %}
+            {% if meal.reason %}
+                <p class="meal-reason">{{ meal.reason }}</p>
+            {% endif %}
+        </div>
+        <div class="meal-body">
+            <h2 class="meal-title">{{ meal.title }}</h2>
+            {% if categories.get(meal.category) %}
+                <p class="meal-tag">{{ categories[meal.category] }}</p>
+            {% endif %}
+            <p class="meal-meta" title="Approximate area only">
+                <span class="meal-icon" aria-hidden="true">📍</span>{{ meal.location|brief_address }}
+            </p>
+            {% if meal.servings %}
+                <p class="meal-meta">
+                    <span class="meal-icon" aria-hidden="true">🍽</span>
+                    {{ 'For' if is_donor else 'Serves' }} {{ meal.servings }}
+                </p>
+            {% endif %}
+            {% if meal.pickup_date or meal.pickup_time %}
+                <p class="meal-meta">
+                    <span class="meal-icon" aria-hidden="true">🕒</span>
+                    {{ meal.pickup_date|on_date }}{% if meal.pickup_date and meal.pickup_time %} · {% endif %}{{ meal.pickup_time }}
+                </p>
+            {% endif %}
+            {% if meal.expires_on %}
+                <p class="meal-meta muted">
+                    <span class="meal-icon" aria-hidden="true">⏳</span>Until {{ meal.expires_on|on_date }}
+                </p>
+            {% endif %}
+        </div>
+        <footer class="meal-foot">
+            <span>{{ meal.author_name }}</span>
+            <time datetime="{{ meal.created_at }}">{{ meal.created_at|time_ago }}</time>
+        </footer>
+    </li>
+{% endmacro %}
 
 {% block content %}
 <section class="feed-header">
     <div>
         <h1>{{ feed_title }}</h1>
         <p class="muted">
-            {% if meals and is_donor %}
-                {{ meals|length }} open request{{ 's' if meals|length != 1 }} right now.
-            {% elif meals %}
-                {{ meals|length }} meal{{ 's' if meals|length != 1 }} available right now.
+            {% if total and filtered %}
+                {{ total }} match{{ 'es' if total != 1 }} your search.
+            {% elif total and is_donor %}
+                {{ total }} open request{{ 's' if total != 1 }} right now.
+            {% elif total %}
+                {{ total }} meal{{ 's' if total != 1 }} available right now.
+            {% elif filtered %}
+                Nothing matches your search yet.
             {% elif is_donor %}
                 Requests from community members will appear here.
             {% else %}
@@ -24,51 +75,74 @@
     <a class="btn btn-primary" href="{{ url_for('new_meal') }}">{{ post_label }}</a>
 </section>
 
-{% if meals %}
+<form class="feed-controls" method="get" action="{{ url_for('dashboard') }}">
+    <div class="feed-search">
+        <label class="sr-only" for="q">Search posts</label>
+        <input type="search" id="q" name="q" value="{{ filters.q }}"
+               placeholder="Search by title, note, or who posted it">
+    </div>
+
+    <div class="feed-selects">
+        <div>
+            <label for="category">Kind of food</label>
+            <select id="category" name="category">
+                <option value="">Any kind</option>
+                {% for key, label in categories.items() %}
+                    <option value="{{ key }}" {{ 'selected' if filters.category == key }}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="servings">Amount</label>
+            <select id="servings" name="servings">
+                <option value="">Any amount</option>
+                {% for key, bucket in buckets.items() %}
+                    <option value="{{ key }}" {{ 'selected' if filters.servings == key }}>{{ bucket[0] }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="sort">Sort by</label>
+            <select id="sort" name="sort">
+                {% for key, label in sorts.items() %}
+                    <option value="{{ key }}" {{ 'selected' if filters.sort == key }}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="feed-actions">
+            <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+            {% if filtered or filters.sort != 'new' %}
+                <a class="btn btn-ghost btn-sm" href="{{ url_for('dashboard') }}">Clear</a>
+            {% endif %}
+        </div>
+    </div>
+</form>
+
+{% if recommended %}
+    <h2 class="feed-section">Picked for you</h2>
+    <p class="feed-section-note muted">
+        Closest to you, closest to the amount you last posted about, or ready soonest.
+    </p>
     <ul class="meal-grid">
-        {% for meal in meals %}
-            <li class="meal-card">
-                <div class="meal-thumb">
-                    {% if meal.image %}
-                        <img src="{{ url_for('static', filename='uploads/' ~ meal.image) }}"
-                             alt="{{ meal.title }}" loading="lazy">
-                    {% else %}
-                        <span class="meal-thumb-placeholder" aria-hidden="true">🍲</span>
-                    {% endif %}
-                </div>
-                <div class="meal-body">
-                    <h2 class="meal-title">{{ meal.title }}</h2>
-                    <p class="meal-meta" title="Approximate area only">
-                        <span class="meal-icon" aria-hidden="true">📍</span>{{ meal.location|brief_address }}
-                    </p>
-                    {% if meal.servings %}
-                        <p class="meal-meta">
-                            <span class="meal-icon" aria-hidden="true">🍽</span>
-                            {{ 'For' if is_donor else 'Serves' }} {{ meal.servings }}
-                        </p>
-                    {% endif %}
-                    {% if meal.pickup_date or meal.pickup_time %}
-                        <p class="meal-meta">
-                            <span class="meal-icon" aria-hidden="true">🕒</span>
-                            {{ meal.pickup_date|on_date }}{% if meal.pickup_date and meal.pickup_time %} · {% endif %}{{ meal.pickup_time }}
-                        </p>
-                    {% endif %}
-                    {% if meal.expires_on %}
-                        <p class="meal-meta muted">
-                            <span class="meal-icon" aria-hidden="true">⏳</span>Until {{ meal.expires_on|on_date }}
-                        </p>
-                    {% endif %}
-                </div>
-                <footer class="meal-foot">
-                    <span>{{ meal.author_name }}</span>
-                    <time datetime="{{ meal.created_at }}">{{ meal.created_at|time_ago }}</time>
-                </footer>
-            </li>
-        {% endfor %}
+        {% for meal in recommended %}{{ meal_card(meal) }}{% endfor %}
     </ul>
-{% else %}
+{% endif %}
+
+{% if meals %}
+    {% if recommended %}
+        <h2 class="feed-section">Everything else</h2>
+    {% endif %}
+    <ul class="meal-grid">
+        {% for meal in meals %}{{ meal_card(meal) }}{% endfor %}
+    </ul>
+{% elif not recommended %}
     <div class="empty-state">
-        <p class="empty-mark" aria-hidden="true">🍲</p>
+        <p class="empty-mark" aria-hidden="true">{{ '🔍' if filtered else '🍲' }}</p>
+        {% if filtered %}
+        <h2>No matching posts</h2>
+        <p class="muted">Try a different search word, or widen the filters.</p>
+        <a class="btn btn-ghost" href="{{ url_for('dashboard') }}">Clear filters</a>
+        {% else %}
         <h2>{{ 'No requests yet' if is_donor else 'No meals shared yet' }}</h2>
         {% if is_donor %}
             <p class="muted">Nobody has asked for a meal yet — you can still share one.</p>
@@ -76,6 +150,7 @@
             <p class="muted">Check back soon, or tell donors what you need.</p>
         {% endif %}
         <a class="btn btn-primary" href="{{ url_for('new_meal') }}">{{ post_label }}</a>
+        {% endif %}
     </div>
 {% endif %}
 {% endblock %}

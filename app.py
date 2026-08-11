@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 from flask import (
     Flask,
     flash,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -229,8 +230,44 @@ def dashboard():
         flash("Your account could not be found. Please log in again.", "error")
         return redirect(url_for("login"))
 
-    meals = models.list_meals(author_role=OPPOSITE_ROLE.get(user["role"]))
-    return render_template("dashboard.html", user=user, meals=meals)
+    # Feed controls come from the query string so a filtered feed can be
+    # bookmarked and shared. Unknown values fall back to "no filter".
+    search = request.args.get("q", "").strip()
+    category = request.args.get("category", "")
+    bucket = request.args.get("servings", "")
+    sort = request.args.get("sort", "new")
+    if category not in models.CATEGORIES:
+        category = ""
+    if bucket not in models.SERVING_BUCKETS:
+        bucket = ""
+    if sort not in models.SORTS:
+        sort = "new"
+
+    meals = models.list_meals(
+        author_role=OPPOSITE_ROLE.get(user["role"]),
+        query=search,
+        category=category,
+        bucket=bucket,
+        sort=sort,
+    )
+
+    # Recommendations only lead the default feed. Once the viewer searches or
+    # picks a sort order, that ordering is theirs and nothing jumps the queue.
+    recommended = []
+    if not search and not category and not bucket and sort == "new":
+        recommended, meals = models.pick_recommended(meals, user)
+
+    return render_template(
+        "dashboard.html",
+        user=user,
+        meals=meals,
+        recommended=recommended,
+        categories=models.CATEGORIES,
+        buckets=models.SERVING_BUCKETS,
+        sorts=models.SORTS,
+        filters={"q": search, "category": category, "servings": bucket, "sort": sort},
+        filtered=bool(search or category or bucket),
+    )
 
 
 def _save_image(file_storage):
@@ -264,13 +301,17 @@ def new_meal():
     is_request = user["role"] == "community"
     form = {}
     if request.method == "POST":
-        fields = ["title", "location", "servings", "pickup_date", "pickup_time",
-                  "expires_on", "description"]
+        fields = ["title", "location", "category", "servings", "pickup_date",
+                  "pickup_time", "expires_on", "description"]
         form = {key: request.form.get(key, "").strip() for key in fields}
 
         errors = []
         if not form["title"]:
             errors.append("Please give the meal a title.")
+        if form["category"] not in models.CATEGORIES:
+            errors.append("Please choose what kind of food this is.")
+        if form["servings"] and not form["servings"].isdigit():
+            errors.append("Please enter the number of people as a number.")
         if not form["location"]:
             errors.append(
                 "Please enter your area."
@@ -318,6 +359,7 @@ def new_meal():
         "meal_form.html",
         form=form,
         is_request=is_request,
+        categories=models.CATEGORIES,
         today=datetime.now(timezone.utc).date().isoformat(),
     )
 
