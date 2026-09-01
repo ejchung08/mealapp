@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% set donor = stats.is_donor %}
+{% block title %}{{ person.name }} · MealBridge{% endblock %}
+
+{% block content %}
+<p class="crumb"><a href="{{ url_for('dashboard') }}">← Back to the feed</a></p>
+
+<section class="profile-head">
+    <div class="profile-avatar" aria-hidden="true">{{ person.name[:1]|upper }}</div>
+    <div>
+        <h1>{{ person.name }}{% if is_me %} <span class="profile-you">you</span>{% endif %}</h1>
+        <p class="muted">
+            {{ role_label }}
+            · {{ (person.location or person.address)|brief_address }}
+            {% if stats.since %}· Member since {{ stats.since|on_month }}{% endif %}
+        </p>
+    </div>
+</section>
+
+<h2 class="feed-section">{{ 'Their impact' if not is_me else 'Your impact' }}</h2>
+<p class="feed-section-note muted">
+    Counted from completed pickups only — nothing is counted until the food has
+    actually changed hands.
+</p>
+
+<ul class="stat-grid">
+    <li class="stat">
+        <span class="stat-number">{{ stats.kg }}</span>
+        <span class="stat-label">kg of food waste avoided</span>
+    </li>
+    <li class="stat">
+        <span class="stat-number">{{ stats.servings }}</span>
+        <span class="stat-label">{{ 'servings donated' if donor else 'servings received' }}</span>
+    </li>
+    <li class="stat">
+        <span class="stat-number">{{ stats.exchanges }}</span>
+        <span class="stat-label">completed {{ 'handover' if stats.exchanges == 1 else 'handovers' }}</span>
+    </li>
+    <li class="stat">
+        <span class="stat-number">{{ stats.people_helped }}</span>
+        <span class="stat-label">
+            {% if donor %}
+                {{ 'group' if stats.people_helped == 1 else 'groups' }} helped
+            {% else %}
+                {{ 'donor' if stats.people_helped == 1 else 'donors' }} collected from
+            {% endif %}
+        </span>
+    </li>
+</ul>
+
+<p class="field-hint stat-note">
+    Weight is an estimate: {{ kg_per_serving }} kg per serving, the figure food banks
+    use to convert between meals and kilograms.
+</p>
+
+<h2 class="feed-section">
+    {{ 'Currently sharing' if donor else 'Currently asking for' }}
+    <span class="muted">({{ posts|length }})</span>
+</h2>
+{% if posts %}
+    <ul class="profile-posts">
+        {% for post in posts %}
+            <li>
+                <a href="{{ url_for('meal_detail', meal_id=post.id) }}">{{ post.title }}</a>
+                <span class="muted">
+                    {% if categories.get(post.category) %}{{ categories[post.category] }} · {% endif %}
+                    {% if post.servings %}{{ post.servings }} servings · {% endif %}
+                    {{ post.location|brief_address }}
+                </span>
+            </li>
+        {% endfor %}
+    </ul>
+{% else %}
+    <p class="muted">Nothing open right now.</p>
+{% endif %}
+{% endblock %}

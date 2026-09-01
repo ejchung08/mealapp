@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block title %}Analytics · MealBridge{% endblock %}
+
+{#
+  Charts are drawn as plain SVG from server-side numbers: no chart library, no
+  CDN, and the bars are readable even if scripting is off.
+#}
+{% macro bar_chart(buckets, series, unit='') %}
+    {% set width = 900 %}
+    {% set height = 260 %}
+    {% set pad_left = 44 %}
+    {% set pad_bottom = 34 %}
+    {% set top = 12 %}
+    {% set peak = [1, buckets|map(attribute=series[0].key)|max,
+                   buckets|map(attribute=series[-1].key)|max]|max %}
+    {% set plot_w = width - pad_left - 8 %}
+    {% set plot_h = height - pad_bottom - top %}
+    {% set slot = plot_w / buckets|length %}
+    {% set bar_w = (slot - 6) / series|length %}
+
+    <svg class="chart" viewBox="0 0 {{ width }} {{ height }}" role="img"
+         aria-label="{{ series|map(attribute='label')|join(' and ') }} per {{ period }}">
+        {% for tick in range(0, 5) %}
+            {% set value = peak * tick / 4 %}
+            {% set y = top + plot_h - (plot_h * tick / 4) %}
+            <line class="chart-grid" x1="{{ pad_left }}" y1="{{ y }}" x2="{{ width - 8 }}" y2="{{ y }}"/>
+            <text class="chart-tick" x="{{ pad_left - 8 }}" y="{{ y + 4 }}" text-anchor="end">
+                {{ value|round|int }}
+            </text>
+        {% endfor %}
+
+        {% for bucket in buckets %}
+            {% set x0 = pad_left + loop.index0 * slot + 3 %}
+            {% for item in series %}
+                {% set value = bucket[item.key] %}
+                {% set bar_h = (plot_h * value / peak) if peak else 0 %}
+                <rect class="chart-bar chart-{{ item.tone }}"
+                      x="{{ x0 + loop.index0 * bar_w }}" y="{{ top + plot_h - bar_h }}"
+                      width="{{ bar_w - 2 }}" height="{{ bar_h }}" rx="2">
+                    <title>{{ bucket.label }} — {{ item.label }}: {{ value }}{{ unit }}</title>
+                </rect>
+            {% endfor %}
+            {% if buckets|length <= 14 or loop.index0 % 3 == 0 %}
+                <text class="chart-tick" x="{{ x0 + (slot - 6) / 2 }}" y="{{ height - 12 }}"
+                      text-anchor="middle">{{ bucket.label }}</text>
+            {% endif %}
+        {% endfor %}
+    </svg>
+
+    <ul class="chart-legend">
+        {% for item in series %}
+            <li><span class="swatch chart-{{ item.tone }}"></span>{{ item.label }}</li>
+        {% endfor %}
+    </ul>
+{% endmacro %}
+
+{% block content %}
+<section class="feed-header">
+    <div>
+        <h1>Analytics</h1>
+        <p class="muted">Every number is counted from the records themselves, not a running tally.</p>
+    </div>
+    <nav class="period-switch">
+        {% for key, meta in periods.items() %}
+            <a class="btn btn-sm {{ 'btn-primary' if key == period else 'btn-ghost' }}"
+               href="{{ url_for('analytics', period=key) }}">{{ meta[0] }}</a>
+        {% endfor %}
+    </nav>
+</section>
+
+<ul class="stat-grid stat-grid-wide">
+    <li class="stat"><span class="stat-number">{{ totals.posts }}</span><span class="stat-label">posts in total</span></li>
+    <li class="stat"><span class="stat-number">{{ totals.matched }}</span><span class="stat-label">matches made</span></li>
+    <li class="stat"><span class="stat-number">{{ totals.collected }}</span><span class="stat-label">pickups completed</span></li>
+    <li class="stat"><span class="stat-number">{{ totals.servings }}</span><span class="stat-label">servings moved</span></li>
+    <li class="stat"><span class="stat-number">{{ totals.kg }}</span><span class="stat-label">kg of waste avoided</span></li>
+    <li class="stat"><span class="stat-number">{{ totals.match_rate }}%</span><span class="stat-label">of requests answered yes</span></li>
+</ul>
+
+<h2 class="feed-section">Sharing and matching · {{ period_label|lower }}</h2>
+<p class="feed-section-note muted">
+    Posts are counted when written; matches when a request was accepted; pickups when the
+    QR code was scanned.
+</p>
+<div class="chart-card">
+    {{ bar_chart(buckets, [
+        {'key': 'shared', 'label': 'Food offered', 'tone': 'green'},
+        {'key': 'wanted', 'label': 'Food requested', 'tone': 'amber'},
+        {'key': 'matched', 'label': 'Matched', 'tone': 'blue'},
+        {'key': 'collected', 'label': 'Picked up', 'tone': 'dark'},
+    ]) }}
+</div>
+
+<h2 class="feed-section">Food saved · {{ period_label|lower }}</h2>
+<p class="feed-section-note muted">
+    Counted only once a pickup is confirmed. Weight is an estimate at 0.55 kg per serving.
+</p>
+<div class="chart-card">
+    {{ bar_chart(buckets, [
+        {'key': 'servings', 'label': 'Servings', 'tone': 'green'},
+        {'key': 'kg', 'label': 'Kilograms', 'tone': 'dark'},
+    ]) }}
+</div>
+
+<h2 class="feed-section">Did our recommendations lead anywhere?</h2>
+{% if recommended.impressions %}
+    <p class="feed-section-note muted">
+        Measured by remembering which posts appeared in "Picked for you" for each member,
+        then checking whether the request they sent was for one of them.
+    </p>
+    <ul class="stat-grid">
+        <li class="stat">
+            <span class="stat-number">{{ recommended.impressions }}</span>
+            <span class="stat-label">posts recommended</span>
+        </li>
+        <li class="stat">
+            <span class="stat-number">{{ recommended.click_rate }}%</span>
+            <span class="stat-label">of recommendations were acted on</span>
+        </li>
+        <li class="stat">
+            <span class="stat-number">{{ recommended.share_of_requests }}%</span>
+            <span class="stat-label">of all requests started from one</span>
+        </li>
+        <li class="stat">
+            <span class="stat-number">{{ recommended.completion_rate }}%</span>
+            <span class="stat-label">of those reached a real pickup</span>
+        </li>
+    </ul>
+    <p class="field-hint stat-note">
+        {{ recommended.requests }} request{{ 's' if recommended.requests != 1 }} came from a
+        recommendation, {{ recommended.matched }} were accepted and {{ recommended.collected }}
+        ended in a pickup — {{ recommended.kg }} kg of the {{ totals.kg }} kg saved so far.
+    </p>
+{% else %}
+    <div class="empty-state">
+        <p class="empty-mark" aria-hidden="true">📈</p>
+        <h2>Nothing measured yet</h2>
+        <p class="muted">
+            Recommendations only started being recorded now, so this fills in as members
+            browse the feed and send requests. Older activity cannot be attributed
+            retrospectively — nothing was written down at the time.
+        </p>
+    </div>
+{% endif %}
+{% endblock %}

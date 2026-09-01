@@ -53,9 +53,46 @@
             </div>
             <p class="field-hint">The post stays up all of that day, then disappears from the feed on its own.</p>
 
+            {% if not is_request %}
+                <div class="field-row">
+                    <div>
+                        <label for="storage">How is it stored?</label>
+                        <select id="storage" name="storage" required>
+                            <option value="" {{ 'selected' if not form.get('storage') }}>Choose one…</option>
+                            {% for key, label in storage_options.items() %}
+                                <option value="{{ key }}" {{ 'selected' if form.get('storage') == key }}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label for="packaging">How is it packaged?</label>
+                        <select id="packaging" name="packaging" required>
+                            <option value="" {{ 'selected' if not form.get('packaging') }}>Choose one…</option>
+                            {% for key, label in packaging_options.items() %}
+                                <option value="{{ key }}" {{ 'selected' if form.get('packaging') == key }}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <fieldset class="check-group">
+                    <legend>Allergens</legend>
+                    <p class="field-hint">Optional — tick everything the food contains.</p>
+                    <div class="check-grid">
+                        {% for key, label in allergen_options.items() %}
+                            <label class="check-item">
+                                <input type="checkbox" name="allergens" value="{{ key }}"
+                                       {{ 'checked' if key in form.get('allergens', []) }}>
+                                <span>{{ label }}</span>
+                            </label>
+                        {% endfor %}
+                    </div>
+                </fieldset>
+            {% endif %}
+
             <label for="description">Notes <span class="optional">(optional)</span></label>
             <textarea id="description" name="description" rows="3"
-                      placeholder="{{ 'Dietary needs, allergies, anything worth knowing' if is_request else 'Allergens, packaging, anything worth knowing' }}">{{ form.get('description', '') }}</textarea>
+                      placeholder="{{ 'Dietary needs, allergies, anything worth knowing' if is_request else 'Reheating, portion sizes, anything worth knowing' }}">{{ form.get('description', '') }}</textarea>
 
             <label for="image">Photo <span class="optional">(optional, max 5 MB)</span></label>
             <input type="file" id="image" name="image" accept="image/png,image/jpeg,image/gif,image/webp">

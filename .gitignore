@@ -13,3 +13,6 @@ serviceAccountKey.json
 
 # Cached geocoding results (rebuilt on demand)
 .geocache.json
+
+# Cached routing results (rebuilt on demand)
+.routecache.json

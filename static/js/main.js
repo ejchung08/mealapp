@@ -7,8 +7,57 @@ document.addEventListener('DOMContentLoaded', () => {
     setupStrengthMeter();
     setupValidation();
     setupImagePreview();
+    setupCurrentLocation();
     autoDismissFlashes();
 });
+
+// Ask the browser where the viewer is, so "near you" follows them around
+// instead of using the address they typed when they signed up. The position is
+// only sent to this app, and only when the button is pressed.
+function setupCurrentLocation() {
+    const button = document.querySelector('[data-use-location]');
+    if (!button) return;
+
+    const bar = button.closest('[data-location-bar]');
+    const fail = (message) => {
+        button.disabled = false;
+        button.textContent = 'Use my current location';
+        if (bar) bar.append(' ' + message);
+    };
+
+    button.addEventListener('click', () => {
+        if (!navigator.geolocation) {
+            fail('This browser cannot share a location.');
+            return;
+        }
+        button.disabled = true;
+        button.textContent = 'Locating…';
+
+        navigator.geolocation.getCurrentPosition(
+            async (position) => {
+                try {
+                    const response = await fetch('/location', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            lat: position.coords.latitude,
+                            lng: position.coords.longitude,
+                        }),
+                    });
+                    // A logged-out POST redirects to the login page, which is
+                    // still a 200 — so check for the JSON answer, not the code.
+                    const result = await response.json().catch(() => null);
+                    if (!response.ok || !result || !result.ok) throw new Error('rejected');
+                    window.location.reload();
+                } catch {
+                    fail('Could not save that location.');
+                }
+            },
+            () => fail('Location permission was declined.'),
+            { timeout: 10000, maximumAge: 60000 }
+        );
+    });
+}
 
 // Show the chosen photo before the meal is posted.
 function setupImagePreview() {
@@ -134,7 +183,7 @@ function setupValidation() {
                 }
             }
 
-            form.querySelectorAll('input[required]:not(:disabled)').forEach((input) => {
+            form.querySelectorAll('input[required]:not(:disabled), select[required]:not(:disabled)').forEach((input) => {
                 clearError(input);
                 if (!input.value.trim()) {
                     showError(input, 'This field is required.');
@@ -166,7 +215,7 @@ function setupValidation() {
             }
         });
 
-        form.querySelectorAll('input').forEach((input) => {
+        form.querySelectorAll('input, select').forEach((input) => {
             input.addEventListener('input', () => clearError(input));
         });
     });

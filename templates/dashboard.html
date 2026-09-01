@@ -44,9 +44,26 @@
                     <span class="meal-icon" aria-hidden="true">⏳</span>Until {{ meal.expires_on|on_date }}
                 </p>
             {% endif %}
+            {% set handling = [storage_options.get(meal.storage), packaging_options.get(meal.packaging)]|select|list %}
+            {% if handling %}
+                <p class="meal-meta">
+                    <span class="meal-icon" aria-hidden="true">📦</span>{{ handling|join(' · ') }}
+                </p>
+            {% endif %}
+            {% if meal.allergens %}
+                <p class="meal-meta meal-allergens">
+                    <span class="meal-icon" aria-hidden="true">⚠️</span>Contains
+                    {{ meal.allergens|map('allergen_label')|join(', ') }}
+                </p>
+            {% endif %}
+        </div>
+        <div class="meal-cta">
+            <a class="btn btn-ghost btn-sm btn-block" href="{{ url_for('meal_detail', meal_id=meal.id) }}">
+                Details
+            </a>
         </div>
         <footer class="meal-foot">
-            <span>{{ meal.author_name }}</span>
+            <span><a href="{{ url_for('profile', uid=meal.author_uid) }}">{{ meal.author_name }}</a></span>
             <time datetime="{{ meal.created_at }}">{{ meal.created_at|time_ago }}</time>
         </footer>
     </li>
@@ -117,6 +134,19 @@
         </div>
     </div>
 </form>
+
+{% if not filtered and filters.sort == 'new' %}
+    <p class="feed-place muted" data-location-bar>
+        <span class="meal-icon" aria-hidden="true">📍</span>
+        {% if using_here %}
+            Suggestions are measured from where you are now.
+            <a href="{{ url_for('clear_location') }}">Use my saved address instead</a>
+        {% else %}
+            Suggestions use your saved address{{ ' (' ~ home_address|brief_address ~ ')' if home_address }}.
+            <button type="button" class="link-button" data-use-location>Use my current location</button>
+        {% endif %}
+    </p>
+{% endif %}
 
 {% if recommended %}
     <h2 class="feed-section">Picked for you</h2>

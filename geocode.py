@@ -18,7 +18,10 @@ import requests
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CACHE_PATH = os.path.join(BASE_DIR, ".geocache.json")
+ROUTE_CACHE_PATH = os.path.join(BASE_DIR, ".routecache.json")
 ENDPOINT = "https://nominatim.openstreetmap.org/search"
+# OSRM's public demo server: road distance and driving time, no key needed.
+ROUTE_ENDPOINT = "https://router.project-osrm.org/route/v1"
 # Nominatim's usage policy requires an identifying User-Agent.
 HEADERS = {"User-Agent": "MealBridge/1.0 (student project)"}
 MIN_INTERVAL = 1.0  # seconds between calls, per Nominatim's policy
@@ -104,3 +107,82 @@ def distance_km(first, second):
     dlat, dlon = lat2 - lat1, lon2 - lon1
     a = math.sin(dlat / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin(dlon / 2) ** 2
     return 2 * radius * math.asin(math.sqrt(a))
+
+
+# --------------------------------------------------------------------------
+# Routing
+#
+# A straight line between two points is not a journey, so travel times come
+# from OSRM's public routing server. Results are cached by rounded coordinates
+# (about 100 m) so reloading a page does not re-ask for the same route, and a
+# failure returns None rather than blocking the page.
+# --------------------------------------------------------------------------
+
+# The public OSRM demo server only hosts the driving profile — asking it for
+# /walking returns car times — so the walk is estimated from the road distance
+# at a normal walking pace instead of being quietly wrong.
+WALKING_KMH = 4.8
+
+_route_cache = None
+
+
+def _load_route_cache():
+    global _route_cache
+    if _route_cache is None:
+        try:
+            with open(ROUTE_CACHE_PATH, encoding="utf-8") as handle:
+                _route_cache = json.load(handle)
+        except (OSError, ValueError):
+            _route_cache = {}
+    return _route_cache
+
+
+def route(origin, destination):
+    """Road distance and travel time between two (lat, lon) pairs, or None.
+
+    Returns {'km', 'driving_minutes', 'walking_minutes'}; the driving time is
+    OSRM's, the walking time is estimated from the same road distance.
+    """
+    global _last_call
+    if not origin or not destination:
+        return None
+
+    key = f"{origin[0]:.3f},{origin[1]:.3f};{destination[0]:.3f},{destination[1]:.3f}"
+    cache = _load_route_cache()
+    if key in cache:
+        return cache[key]
+
+    url = (f"{ROUTE_ENDPOINT}/driving/"
+           f"{origin[1]},{origin[0]};{destination[1]},{destination[0]}")
+    with _lock:
+        wait = MIN_INTERVAL - (time.monotonic() - _last_call)
+        if wait > 0:
+            time.sleep(wait)
+        try:
+            response = requests.get(
+                url, params={"overview": "false"}, headers=HEADERS, timeout=TIMEOUT,
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except (requests.RequestException, ValueError):
+            return None
+        finally:
+            _last_call = time.monotonic()
+
+    routes = payload.get("routes") or []
+    if payload.get("code") != "Ok" or not routes:
+        return None
+
+    km = routes[0]["distance"] / 1000
+    found = {
+        "km": round(km, 1),
+        "driving_minutes": max(1, round(routes[0]["duration"] / 60)),
+        "walking_minutes": max(1, round(km / WALKING_KMH * 60)),
+    }
+    cache[key] = found
+    try:
+        with open(ROUTE_CACHE_PATH, "w", encoding="utf-8") as handle:
+            json.dump(cache, handle)
+    except OSError:
+        pass
+    return found

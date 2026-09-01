@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Confirm pickup · MealBridge{% endblock %}
+
+{% block content %}
+<div class="auth-wrap">
+    <section class="auth-card">
+        {% if already_done %}
+            <h1>Already collected</h1>
+            <p class="auth-sub">
+                This pickup was confirmed
+                <time datetime="{{ req.collected_at }}">{{ req.collected_at|time_ago }}</time>.
+            </p>
+            <a class="btn btn-ghost btn-block" href="{{ url_for('requests_page') }}">Back to requests</a>
+        {% else %}
+            <h1>Confirm pickup</h1>
+            <p class="auth-sub">Scanned from {{ req.organisation }}'s code.</p>
+
+            <dl class="detail-facts">
+                <div><dt>Food</dt><dd>{{ req.meal_title }}</dd></div>
+                <div><dt>Collected by</dt><dd>{{ req.organisation }}</dd></div>
+                {% if req.people %}
+                    <div><dt>People to feed</dt><dd>{{ req.people }}</dd></div>
+                {% endif %}
+                {% if req.sender_phone %}
+                    <div><dt>Phone</dt><dd>{{ req.sender_phone }}</dd></div>
+                {% endif %}
+            </dl>
+
+            <form method="post">
+                <button type="submit" class="btn btn-primary btn-block">Yes, handed over</button>
+            </form>
+            <p class="auth-alt"><a href="{{ url_for('requests_page') }}">Not now</a></p>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+{% block title %}Requests · MealBridge{% endblock %}
+
+{% block content %}
+<section class="feed-header">
+    <div>
+        <h1>Requests</h1>
+        <p class="muted">
+            {% if pending_requests %}
+                {{ pending_requests }} request{{ 's' if pending_requests != 1 }} waiting for your answer.
+            {% else %}
+                Nothing is waiting for your answer.
+            {% endif %}
+        </p>
+    </div>
+    <a class="btn btn-ghost" href="{{ url_for('dashboard') }}">Back to the feed</a>
+</section>
+
+<h2 class="feed-section">Asked of you</h2>
+{% if received %}
+    <ul class="request-list">
+        {% for req in received %}
+            <li class="request-card request-{{ req.status }}">
+                <div class="request-head">
+                    <div>
+                        <h3 class="request-org">{{ req.organisation }}</h3>
+                        <p class="muted request-meta">
+                            for <a href="{{ url_for('meal_detail', meal_id=req.meal_id) }}">{{ req.meal_title }}</a>
+                            · <time datetime="{{ req.created_at }}">{{ req.created_at|time_ago }}</time>
+                        </p>
+                    </div>
+                    <span class="status status-{{ req.status }}">{{ statuses[req.status] }}</span>
+                </div>
+
+                <dl class="request-facts">
+                    <div>
+                        <dt>Who</dt>
+                        <dd><a href="{{ url_for('profile', uid=req.sender_uid) }}">{{ req.sender_name }}</a></dd>
+                    </div>
+                    {% if req.people %}
+                        <div><dt>People to feed</dt><dd>{{ req.people }}</dd></div>
+                    {% endif %}
+                    <div><dt>Area</dt><dd>{{ req.sender_area|brief_address }}</dd></div>
+                    <div>
+                        <dt>Contact</dt>
+                        <dd>
+                            {% if req.status in ('accepted', 'collected') %}
+                                {{ req.sender_phone or 'No number on file' }}
+                            {% else %}
+                                <span class="muted">Shared once you accept</span>
+                            {% endif %}
+                        </dd>
+                    </div>
+                </dl>
+
+                <blockquote class="detail-quote">{{ req.message }}</blockquote>
+
+                {% if req.status == 'pending' %}
+                    <div class="request-actions">
+                        <form method="post" action="{{ url_for('answer_request', request_id=req.id, status='accepted') }}">
+                            <button type="submit" class="btn btn-primary btn-sm">Accept</button>
+                        </form>
+                        <form method="post" action="{{ url_for('answer_request', request_id=req.id, status='declined') }}">
+                            <button type="submit" class="btn btn-ghost btn-sm">Decline</button>
+                        </form>
+                    </div>
+                {% elif req.status == 'accepted' %}
+                    <p class="muted pickup-hint">
+                        At handover, scan {{ req.organisation }}'s QR code with your phone camera to
+                        mark this picked up.
+                    </p>
+                    <div class="request-actions">
+                        <form method="post" action="{{ url_for('mark_collected', request_id=req.id) }}">
+                            <button type="submit" class="btn btn-ghost btn-sm">Can't scan — confirm manually</button>
+                        </form>
+                    </div>
+                {% elif req.status == 'collected' %}
+                    <p class="muted pickup-hint">
+                        Picked up <time datetime="{{ req.collected_at }}">{{ req.collected_at|time_ago }}</time>.
+                    </p>
+                {% endif %}
+            </li>
+        {% endfor %}
+    </ul>
+{% else %}
+    <p class="muted">Nobody has asked about your posts yet.</p>
+{% endif %}
+
+<h2 class="feed-section">Your requests</h2>
+{% if sent %}
+    <ul class="request-list">
+        {% for req in sent %}
+            <li class="request-card request-{{ req.status }}">
+                <div class="request-head">
+                    <div>
+                        <h3 class="request-org">
+                            <a href="{{ url_for('meal_detail', meal_id=req.meal_id) }}">{{ req.meal_title }}</a>
+                        </h3>
+                        <p class="muted request-meta">
+                            sent <time datetime="{{ req.created_at }}">{{ req.created_at|time_ago }}</time>
+                            {% if req.people %}· for {{ req.people }} people{% endif %}
+                        </p>
+                    </div>
+                    <span class="status status-{{ req.status }}">{{ statuses[req.status] }}</span>
+                </div>
+                <blockquote class="detail-quote">{{ req.message }}</blockquote>
+
+                {% if req.pickup %}
+                    <div class="pickup">
+                        <h4 class="pickup-heading">Where to collect</h4>
+                        <p class="pickup-address">{{ req.pickup.address }}</p>
+                        {% if req.pickup.when or req.pickup.at %}
+                            <p class="muted">
+                                {{ req.pickup.when|on_date }}{% if req.pickup.when and req.pickup.at %} at {% endif %}{{ req.pickup.at }}
+                            </p>
+                        {% endif %}
+
+                        {% if req.pickup.map_url %}
+                            <iframe class="pickup-map" src="{{ req.pickup.map_url }}" loading="lazy"
+                                    referrerpolicy="no-referrer-when-downgrade"
+                                    title="Map of the pickup point"></iframe>
+                        {% endif %}
+
+                        <div class="pickup-links">
+                            {% if req.pickup.directions %}
+                                <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener"
+                                   href="{{ req.pickup.directions }}">Directions</a>
+                            {% endif %}
+                            <a class="btn btn-ghost btn-sm" href="{{ url_for('meal_detail', meal_id=req.meal_id) }}">
+                                Open post
+                            </a>
+                        </div>
+                    </div>
+
+                    {# Folded away by default: the whole post, without leaving this page. #}
+                    {% set food = req.pickup.meal %}
+                    {% if food %}
+                        <details class="detail-toggle">
+                            <summary>Full details</summary>
+                            <dl class="request-facts detail-toggle-facts">
+                                {% if categories.get(food.category) %}
+                                    <div><dt>Kind of food</dt><dd>{{ categories[food.category] }}</dd></div>
+                                {% endif %}
+                                {% if food.servings %}
+                                    <div><dt>Servings</dt><dd>{{ food.servings }}</dd></div>
+                                {% endif %}
+                                {% if storage_options.get(food.storage) %}
+                                    <div><dt>Storage</dt><dd>{{ storage_options[food.storage] }}</dd></div>
+                                {% endif %}
+                                {% if packaging_options.get(food.packaging) %}
+                                    <div><dt>Packaging</dt><dd>{{ packaging_options[food.packaging] }}</dd></div>
+                                {% endif %}
+                                {% if food.expires_on %}
+                                    <div><dt>Available until</dt><dd>{{ food.expires_on|on_date }}</dd></div>
+                                {% endif %}
+                                <div>
+                                    <dt>Shared by</dt>
+                                    <dd><a href="{{ url_for('profile', uid=food.author_uid) }}">{{ food.author_name }}</a></dd>
+                                </div>
+                            </dl>
+
+                            <p class="detail-toggle-line">
+                                <strong>Allergens</strong>
+                                {% if food.allergens %}
+                                    <span class="detail-allergens">
+                                        {% for key in food.allergens %}
+                                            <span class="allergen-chip">{{ allergen_options.get(key, key) }}</span>
+                                        {% endfor %}
+                                    </span>
+                                {% else %}
+                                    <span class="muted">None listed. Ask the donor if you are unsure.</span>
+                                {% endif %}
+                            </p>
+
+                            {% if food.description %}
+                                <p class="detail-toggle-line">
+                                    <strong>Notes</strong><br>{{ food.description }}
+                                </p>
+                            {% endif %}
+
+                            {% if food.image %}
+                                <img class="detail-toggle-photo" loading="lazy" alt="{{ food.title }}"
+                                     src="{{ url_for('static', filename='uploads/' ~ food.image) }}">
+                            {% endif %}
+                        </details>
+                    {% endif %}
+                {% endif %}
+
+                {% if req.qr %}
+                    <div class="qr-panel">
+                        <h4 class="pickup-heading">Show this when you collect</h4>
+                        <p class="muted">
+                            {{ req.meal_title }} — the person handing the food over scans this
+                            with their phone camera to mark it picked up.
+                        </p>
+                        <div class="qr-frame">{{ req.qr|safe }}</div>
+                    </div>
+                {% elif req.status == 'collected' %}
+                    <p class="status status-collected">
+                        Picked up <time datetime="{{ req.collected_at }}">{{ req.collected_at|time_ago }}</time>
+                    </p>
+                {% endif %}
+            </li>
+        {% endfor %}
+    </ul>
+{% else %}
+    <p class="muted">You have not asked about anything yet.</p>
+{% endif %}
+{% endblock %}
