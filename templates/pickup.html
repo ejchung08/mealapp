@@ -1,36 +1,78 @@
 {% extends "base.html" %}
-{% block title %}Confirm pickup · MealBridge{% endblock %}
+{% block title %}Confirm handover · MealBridge{% endblock %}
 
 {% block content %}
-<div class="auth-wrap">
-    <section class="auth-card">
-        {% if already_done %}
-            <h1>Already collected</h1>
-            <p class="auth-sub">
-                This pickup was confirmed
-                <time datetime="{{ req.collected_at }}">{{ req.collected_at|time_ago }}</time>.
-            </p>
-            <a class="btn btn-ghost btn-block" href="{{ url_for('requests_page') }}">Back to requests</a>
-        {% else %}
-            <h1>Confirm pickup</h1>
-            <p class="auth-sub">Scanned from {{ req.organisation }}'s code.</p>
+<div class="confirm-box">
+    {% if req.status == 'accepted' %}
+        <p class="verified-line">
+            Valid pickup pass{{ ', code matched' if via == 'code' }}
+        </p>
+        <div class="form-head">
+            <h1>Hand over to {{ req.organisation }}?</h1>
+            <p>Check the food matches, then confirm once it's in their hands.</p>
+        </div>
 
-            <dl class="detail-facts">
-                <div><dt>Food</dt><dd>{{ req.meal_title }}</dd></div>
-                <div><dt>Collected by</dt><dd>{{ req.organisation }}</dd></div>
-                {% if req.people %}
-                    <div><dt>People to feed</dt><dd>{{ req.people }}</dd></div>
-                {% endif %}
-                {% if req.sender_phone %}
-                    <div><dt>Phone</dt><dd>{{ req.sender_phone }}</dd></div>
+        <dl class="info">
+            <div><dt>Food</dt><dd>{{ req.meal_title }}{% if meal.servings %}, {{ meal.servings }} servings{% endif %}</dd></div>
+            <div><dt>Organization</dt><dd>{{ req.organisation }}</dd></div>
+            <div><dt>Collector</dt><dd>{{ req.collector_name or 'Not named' }}{% if req.collector_phone %} · {{ req.collector_phone }}{% endif %}</dd></div>
+            {% if meal %}<div><dt>Pickup</dt><dd>{{ meal|pickup_window }}</dd></div>{% endif %}
+            {% if req.sender_phone %}
+                <div><dt>Phone</dt><dd><a href="tel:{{ req.sender_phone }}">{{ req.sender_phone }}</a></dd></div>
+            {% endif %}
+        </dl>
+
+        <form method="post" class="mt-24">
+            <input type="hidden" name="via" value="{{ via }}">
+            <button type="submit" class="btn btn-primary btn-block">Confirm handover</button>
+        </form>
+        <p class="auth-alt"><a href="{{ url_for('scan') }}">Not now</a></p>
+    {% elif req.status in ('collected', 'completed') %}
+        {# Handed over: pending until the organization confirms what arrived.
+           The page checks in by itself, so it turns to complete without a
+           refresh. #}
+        <div data-pass-status-url="{{ url_for('pickup_pass_status', token=req.pickup_token) }}"
+             data-pass-status="{{ req.status }}">
+            {% if req.status == 'collected' %}
+                <p class="verified-line"><span class="status status-pending">Pending</span></p>
+                <div class="form-head">
+                    <h1>Waiting for {{ req.organisation }} to confirm</h1>
+                    <p>Handed over {{ req.collected_at|time_ago|lower }}. The donation is complete once they confirm they received it. This page updates by itself.</p>
+                </div>
+            {% else %}
+                <p class="verified-line"><span class="status status-completed">Completed</span></p>
+                <div class="form-head">
+                    <h1>{{ 'Received' if req.receipt_ok != false else 'Received, with a problem noted' }}</h1>
+                    <p>{{ req.organisation }} confirmed receipt {{ req.completed_at|time_ago|lower }}. This donation is complete.</p>
+                </div>
+            {% endif %}
+
+            <dl class="info">
+                <div><dt>Food</dt><dd>{{ req.meal_title }}{% if meal.servings %}, {{ meal.servings }} servings{% endif %}</dd></div>
+                <div><dt>Organization</dt><dd>{{ req.organisation }}</dd></div>
+                <div><dt>Collector</dt><dd>{{ req.collector_name or 'Not named' }}{% if req.collector_phone %} · {{ req.collector_phone }}{% endif %}</dd></div>
+                {% if req.status == 'completed' and req.receipt_note %}
+                    <div><dt>Their note</dt><dd>{{ req.receipt_note }}</dd></div>
                 {% endif %}
             </dl>
 
-            <form method="post">
-                <button type="submit" class="btn btn-primary btn-block">Yes, handed over</button>
-            </form>
-            <p class="auth-alt"><a href="{{ url_for('requests_page') }}">Not now</a></p>
-        {% endif %}
-    </section>
+            <a class="btn btn-primary btn-block mt-24" href="{{ url_for('scan') }}">Back to scanning</a>
+            <p class="auth-alt"><a href="{{ url_for('donation', request_id=req.id) }}">View donation</a></p>
+        </div>
+    {% elif req.status == 'problem' %}
+        <p class="verified-line"><span class="status status-problem">Problem reported</span></p>
+        <div class="form-head">
+            <h1>{{ req.organisation }} reported a problem</h1>
+            <p>"{{ req.receipt_note }}" This pickup is closed without counting as delivered, and your listing is open to other organizations again until its deadline.</p>
+        </div>
+        <a class="btn btn-primary btn-block" href="{{ url_for('meal_detail', meal_id=req.meal_id) }}">View listing</a>
+        <p class="auth-alt"><a href="{{ url_for('scan') }}">Back to scanning</a></p>
+    {% else %}
+        <div class="form-head">
+            <h1>This pass isn't active</h1>
+            <p>Its pickup is {{ statuses.get(req.status, req.status)|lower }}, so there's nothing to hand over.</p>
+        </div>
+        <a class="btn btn-ghost btn-block" href="{{ url_for('scan') }}">Back to scanning</a>
+    {% endif %}
 </div>
 {% endblock %}

@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% from "_macros.html" import need_badge, request_badge, tags, deadline_chip with context %}
+{% block title %}{{ need.title }} · MealBridge{% endblock %}
+
+{% block content %}
+<div class="narrow">
+    <p class="crumb">
+        <a href="{{ url_for('needs') }}">
+            {{ 'Your posts' if is_mine else 'Needs nearby' }}
+        </a>
+    </p>
+
+    <div class="sheet">
+        <div class="detail-photo detail-photo-wide">
+            <img src="{{ need|food_photo }}" alt="">
+        </div>
+
+        <div class="profile-row">
+            <span class="avatar" aria-hidden="true">{{ need.author_name[:1]|upper }}</span>
+            <div class="profile-row-main">
+                <a class="profile-row-name" href="{{ url_for('profile', uid=need.author_uid) }}">{{ need.author_name }}</a>
+                <span class="profile-row-sub">
+                    {{ need.location|brief_address }}{% if km is not none and not is_mine %} · {{ '%.1f'|format(km) }} km{% endif %}
+                </span>
+            </div>
+            {{ need_badge(state) }}
+        </div>
+
+        <div class="detail-head">
+            <h1>{{ need.title }}</h1>
+            <p class="detail-sub">Need post · {{ need.created_at|time_ago }}</p>
+        </div>
+
+        <dl class="info">
+            <div><dt>For</dt><dd>{{ need.people }} people{% if org.target_group %} · {{ target_groups.get(org.target_group, '')|lower }}{% endif %}</dd></div>
+            <div><dt>Food</dt><dd>{{ categories.get(need.category, 'Any food') }}</dd></div>
+            <div>
+                <dt>Deadline</dt>
+                <dd>{{ need|deadline_label }} {% if state == 'open' and (need|closes_in).startswith('Closes in') %}{{ deadline_chip(need) }}{% endif %}</dd>
+            </div>
+            {% if need.avoid_allergens %}
+                <div><dt>Can't take</dt><dd>{{ tags(need.avoid_allergens, allergen_options, 'red') }}</dd></div>
+            {% endif %}
+            {% if need.diets %}
+                <div><dt>Must be</dt><dd>{{ tags(need.diets, diet_options, 'green') }}</dd></div>
+            {% endif %}
+            {% if org.cold_storage is defined and org.cold_storage is not none %}
+                <div><dt>Cold storage</dt><dd>{{ 'Yes' if org.cold_storage else 'No' }}</dd></div>
+            {% endif %}
+        </dl>
+
+        {% if need.description %}<p class="detail-desc">{{ need.description }}</p>{% endif %}
+
+        {% if state == 'fulfilled' %}
+            <p class="steps-closed">Fulfilled by {{ need.fulfilled_by or 'a provider' }}.</p>
+        {% elif state == 'closed' %}
+            <p class="steps-closed">This post was closed{% if need.close_reason %}: {{ need.close_reason }}{% endif %}.</p>
+        {% elif state == 'expired' %}
+            <p class="steps-closed">The deadline passed, so this post came down.</p>
+        {% endif %}
+
+        {% if current_user.role == 'donor' and not is_mine %}
+            {% if my_offers %}
+                <div class="section-title"><h2>Your offer</h2></div>
+                <ul class="row-list row-list-flat">
+                    {% for offer in my_offers %}
+                        <li class="row">
+                            <a class="row-link" href="{{ url_for('meal_detail', meal_id=offer.meal_id) }}">
+                                <span class="row-main">
+                                    <span class="row-title">{{ offer.meal_title }}</span>
+                                    <span class="row-sub">Offered {{ offer.created_at|time_ago|lower }}</span>
+                                </span>
+                            </a>
+                            {{ request_badge(offer.status) }}
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+            {% if state == 'open' %}
+                <div class="sheet-actions">
+                    {% if can_act %}
+                        <a class="btn btn-primary btn-block btn-lg" href="{{ url_for('new_meal', need=need.id) }}">
+                            {{ 'Offer more food' if my_offers else 'Offer food' }}
+                        </a>
+                        <p class="field-hint mt-12">You list the food as usual, and it's offered to {{ need.author_name }} as soon as it's published.</p>
+                    {% else %}
+                        <p class="muted">You can offer food once your organization is verified.</p>
+                    {% endif %}
+                </div>
+            {% endif %}
+        {% endif %}
+
+        {% if is_mine or is_admin %}
+            <div class="section-title">
+                <h2>Offers</h2>
+                {% if offers %}<span class="section-count">{{ offers|length }}</span>{% endif %}
+            </div>
+            {% if offers %}
+                <ul class="row-list row-list-flat">
+                    {% for offer in offers %}
+                        <li class="row">
+                            <a class="row-link" href="{{ url_for('meal_detail', meal_id=offer.meal_id) }}">
+                                <span class="avatar" aria-hidden="true">{{ offer.owner_name[:1]|upper }}</span>
+                                <span class="row-main">
+                                    <span class="row-title">{{ offer.owner_name }}</span>
+                                    <span class="row-sub">{{ offer.meal_title }} · {{ offer.created_at|time_ago|lower }}</span>
+                                </span>
+                            </a>
+                            {% if offer.status == 'offered' and is_mine %}
+                                <a class="btn btn-primary btn-sm" href="{{ url_for('meal_detail', meal_id=offer.meal_id) }}">Answer</a>
+                            {% else %}
+                                {{ request_badge(offer.status) }}
+                            {% endif %}
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p class="empty empty-small">No offers yet. Providers nearby can see this post until the deadline.</p>
+            {% endif %}
+
+            {% if state == 'open' %}
+                <details class="more mt-24">
+                    <summary>{{ 'Close this post' if is_mine else 'Remove this post' }}</summary>
+                    <form method="post" action="{{ url_for('close_need', need_id=need.id) }}" class="inline-form">
+                        <label for="close-reason">Reason <span class="optional">(optional)</span></label>
+                        <div class="inline-form-row">
+                            <input type="text" id="close-reason" name="reason" placeholder="e.g. We found food elsewhere">
+                            <button type="submit" class="btn btn-ghost">Close post</button>
+                        </div>
+                    </form>
+                </details>
+            {% endif %}
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

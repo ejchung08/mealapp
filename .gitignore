@@ -16,3 +16,11 @@ serviceAccountKey.json
 
 # Cached routing results (rebuilt on demand)
 .routecache.json
+
+# Vercel project link (created by `vercel link`)
+.vercel
+.env*
+!.env.example
+
+# Competition write-ups, not part of the app
+*.docx

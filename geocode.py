@@ -17,8 +17,10 @@ import time
 import requests
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-CACHE_PATH = os.path.join(BASE_DIR, ".geocache.json")
-ROUTE_CACHE_PATH = os.path.join(BASE_DIR, ".routecache.json")
+# On Vercel only /tmp can be written, and it lasts as long as the instance.
+CACHE_DIR = "/tmp" if os.environ.get("VERCEL") else BASE_DIR
+CACHE_PATH = os.path.join(CACHE_DIR, ".geocache.json")
+ROUTE_CACHE_PATH = os.path.join(CACHE_DIR, ".routecache.json")
 ENDPOINT = "https://nominatim.openstreetmap.org/search"
 # OSRM's public demo server: road distance and driving time, no key needed.
 ROUTE_ENDPOINT = "https://router.project-osrm.org/route/v1"
@@ -51,13 +53,39 @@ def _save_cache():
         pass  # A cache that cannot be written is not worth failing a request.
 
 
+def _search(query):
+    """One Nominatim query: (lat, lon) of the best match, or None. Network
+    errors are raised, so the caller can leave them uncached."""
+    global _last_call
+    with _lock:
+        wait = MIN_INTERVAL - (time.monotonic() - _last_call)
+        if wait > 0:
+            time.sleep(wait)
+        try:
+            response = requests.get(
+                ENDPOINT,
+                params={"q": query, "format": "json", "limit": 1},
+                headers=HEADERS,
+                timeout=TIMEOUT,
+            )
+            response.raise_for_status()
+            results = response.json()
+        finally:
+            _last_call = time.monotonic()
+    if not results:
+        return None
+    try:
+        return (float(results[0]["lat"]), float(results[0]["lon"]))
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def locate(address):
     """Return (lat, lon) for a written address, or None if it cannot be found.
 
     Failures are cached as None too, so a bad address is not retried on every
     page load.
     """
-    global _last_call
     address = (address or "").strip()
     if not address:
         return None
@@ -67,30 +95,16 @@ def locate(address):
         found = cache[address]
         return tuple(found) if found else None
 
-    with _lock:
-        wait = MIN_INTERVAL - (time.monotonic() - _last_call)
-        if wait > 0:
-            time.sleep(wait)
-        try:
-            response = requests.get(
-                ENDPOINT,
-                params={"q": address, "format": "json", "limit": 1},
-                headers=HEADERS,
-                timeout=TIMEOUT,
-            )
-            response.raise_for_status()
-            results = response.json()
-        except (requests.RequestException, ValueError):
-            return None  # Not cached: a network blip should be retried later.
-        finally:
-            _last_call = time.monotonic()
-
-    found = None
-    if results:
-        try:
-            found = (float(results[0]["lat"]), float(results[0]["lon"]))
-        except (KeyError, TypeError, ValueError):
-            found = None
+    try:
+        found = _search(address)
+        # Nominatim misses addresses that name a neighbourhood, such as
+        # "245 Mulberry St, Nolita, New York, NY 10012", but finds them
+        # without it. So with four or more parts, try again minus the second.
+        parts = [part.strip() for part in address.split(",") if part.strip()]
+        if found is None and len(parts) >= 4:
+            found = _search(", ".join([parts[0]] + parts[2:]))
+    except (requests.RequestException, ValueError):
+        return None  # Not cached: a network blip should be retried later.
 
     cache[address] = list(found) if found else None
     _save_cache()

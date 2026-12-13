@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{# TEMPORARY QA page: see the "QA logins" section in app.py. Delete with it. #}
+{% block title %}Testing · MealBridge{% endblock %}
+{% block head %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+
+{% macro enter(user, label) %}
+    <form method="post" action="{{ url_for('qa_login') }}">
+        <input type="hidden" name="email" value="{{ user.email }}">
+        <button type="submit" class="qa-pick">
+            <span class="qa-role">{{ label }}</span>
+            <span class="qa-name">{{ user|org_name }}</span>
+            <span class="qa-mail">{{ user.email }}</span>
+            {% if user.email.startswith('admin@') and not user.admin %}
+                <span class="qa-warn">Not an admin yet: add this email to ADMIN_EMAILS</span>
+            {% endif %}
+        </button>
+    </form>
+{% endmacro %}
+
+{% block content %}
+<div class="narrow">
+    <div class="page-head">
+        <div>
+            <h1>Testing</h1>
+            <p>For QA only. Pick a demo account and you're logged in as it, no password.</p>
+        </div>
+        {% if current_user %}<a class="btn btn-line btn-sm" href="{{ url_for('logout') }}">Log out</a>{% endif %}
+    </div>
+
+    {% if main or others %}
+        <div class="qa-main">
+            {% for user in main %}
+                {{ enter(user, user.qa_label) }}
+            {% endfor %}
+        </div>
+
+        {% if others %}
+            <div class="section-title"><h2>Other demo accounts</h2></div>
+            <div class="qa-others">
+                {% for user in others %}
+                    {{ enter(user, user.qa_label) }}
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% else %}
+        <div class="empty">
+            <strong>No demo accounts yet</strong>
+            Run scripts/create_demo_data.py against this database first.
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

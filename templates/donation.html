@@ -1,0 +1,257 @@
+{% extends "base.html" %}
+{% from "_macros.html" import request_badge, tags with context %}
+{% set status = record.status %}
+{% set provider_name = meal.author_name or record.owner_name %}
+{% set other_name = record.organisation if is_provider else provider_name %}
+{% set reached = {'accepted': 0, 'collected': 1, 'completed': 2}.get(status, -1) %}
+{% set steps = [('Matched', record.responded_at), ('Picked up', record.collected_at), ('Received', record.completed_at)] %}
+{% block title %}Pickup with {{ other_name }} · MealBridge{% endblock %}
+
+{% block head %}
+    {% if places %}
+        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+              integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+<p class="crumb"><a href="{{ url_for('requests_page') }}">Back to {{ 'Donations' if is_provider else 'Pickups' }}</a></p>
+
+<div class="track">
+    <div class="track-main">
+        {# The state of the pickup in one line, like a delivery app: what has
+           happened and what is next. The recipient's copy checks in while the
+           pass is out, so it changes the moment the provider scans it. #}
+        <section class="track-status track-{{ status }}"
+                 {% if not is_provider and status == 'accepted' and record.pickup_token %}
+                     data-pass-status-url="{{ url_for('pickup_pass_status', token=record.pickup_token) }}"
+                     data-pass-status="accepted"
+                 {% endif %}>
+            <p class="track-kicker">Pickup with {{ other_name }}</p>
+            <h1>
+                {% if status == 'accepted' %}{{ 'Matched. They are coming to collect' if is_provider else 'Pickup confirmed' }}
+                {% elif status == 'collected' %}{{ 'Handed over' if is_provider else 'Picked up. Did it all arrive?' }}
+                {% elif status == 'completed' %}Delivered
+                {% elif status == 'problem' %}Problem reported
+                {% else %}Called off{% endif %}
+            </h1>
+            <p class="track-sub">
+                {% if status == 'accepted' %}
+                    {% if is_provider %}
+                        {{ record.collector_name or record.organisation }} collects {{ meal|pickup_window|lower if meal else '' }}{% if record.pickup_eta %}, arriving around {{ record.pickup_eta }}{% endif %}.
+                    {% else %}
+                        Collect from {{ provider_name }}, {{ meal|pickup_window|lower if meal else '' }}. Show your pass at the counter.
+                    {% endif %}
+                {% elif status == 'collected' %}
+                    {{ 'Waiting for ' ~ record.organisation ~ ' to confirm what arrived.' if is_provider else 'Confirm below so both records are complete.' }}
+                {% elif status == 'completed' %}
+                    Received {{ record.completed_at|time_ago|lower }}{% if record.receipt_note %}: "{{ record.receipt_note }}"{% endif %}
+                {% elif status == 'problem' %}
+                    {{ 'They reported' if is_provider else 'You reported' }}: "{{ record.receipt_note }}". This pickup is closed and the listing is open to other organizations again{{ ' until its deadline' if is_provider }}.
+                {% else %}
+                    {{ record.cancel_reason or 'This pickup was called off.' }}
+                {% endif %}
+            </p>
+            {% if reached >= 0 %}
+                <ol class="track-steps" aria-label="Pickup progress">
+                    {% for label, when in steps %}
+                        <li class="{{ 'is-done' if loop.index0 <= reached }}{{ ' is-current' if loop.index0 == reached }}">
+                            <span class="track-step-label">{{ label }}</span>
+                            <span class="track-step-when">{{ when|local_time if when and loop.index0 <= reached else '' }}</span>
+                        </li>
+                    {% endfor %}
+                </ol>
+            {% endif %}
+        </section>
+
+        <section class="track-map-card">
+            {% if places %}
+                <div class="track-map" data-track-map='{{ places|tojson }}' role="img"
+                     aria-label="Map of the pickup point and {{ record.organisation }}"></div>
+            {% endif %}
+            <div class="track-trip">
+                <div class="track-trip-figures">
+                    {% if km is not none %}
+                        <p><strong>{{ '%.1f'|format(km) }} km</strong> <span>between you</span></p>
+                    {% endif %}
+                    {% if trip %}
+                        <p><strong>{{ trip.driving_minutes }} min</strong> <span>by car</span></p>
+                        <p><strong>{{ trip.walking_minutes }} min</strong> <span>on foot</span></p>
+                    {% endif %}
+                </div>
+                {% if directions and not is_provider %}
+                    <a class="btn btn-dark btn-sm" href="{{ directions }}" target="_blank" rel="noopener noreferrer">Directions</a>
+                {% endif %}
+            </div>
+            <dl class="track-places">
+                <div>
+                    <dt>Pickup point</dt>
+                    <dd><strong>{{ provider_name }}</strong>{{ meal.location }}</dd>
+                </div>
+                <div>
+                    <dt>Organization</dt>
+                    <dd><strong>{{ record.organisation }}</strong>{{ org.address or record.sender_area }}</dd>
+                </div>
+            </dl>
+        </section>
+    </div>
+
+    <div class="track-side">
+        {% if not is_provider and status == 'accepted' and pass_info %}
+            <section class="panel pass-panel" id="pass">
+                <div class="panel-head"><h2>Your pickup pass</h2></div>
+                <div class="pass-panel-body">
+                    <div class="qr-frame">{{ pass_info.qr|safe }}</div>
+                    <p class="pass-code">
+                        <span class="pass-code-label">Pickup code</span>
+                        <span class="pass-code-digits">{{ record.pickup_code[:3] }} {{ record.pickup_code[3:] }}</span>
+                    </p>
+                </div>
+                <div class="pass-panel-actions">
+                    <button type="button" class="btn btn-ghost btn-sm" data-share-url="{{ pass_info.url }}"
+                            data-share-title="Pickup pass: {{ record.meal_title }}">Share pass</button>
+                    <a class="btn btn-ghost btn-sm" href="{{ pass_info.url }}" target="_blank" rel="noopener">Full screen</a>
+                </div>
+                <p class="panel-note">Sending a volunteer? Share the pass with them. They don't need an account.</p>
+            </section>
+        {% endif %}
+
+        {% if is_provider and status == 'accepted' %}
+            <section class="panel arrive-panel">
+                <div class="panel-head"><h2>When they arrive</h2></div>
+                <a class="btn btn-primary btn-block" href="{{ url_for('scan') }}" data-scan-open>Scan their pass</a>
+                <form method="post" action="{{ url_for('handover_note', request_id=record.id) }}" class="inline-form">
+                    <input type="hidden" name="next" value="{{ request.path }}">
+                    <label for="handover-note">Note for whoever collects</label>
+                    <div class="inline-form-row">
+                        <input type="text" id="handover-note" name="note" value="{{ record.handover_note or '' }}"
+                               placeholder="e.g. Side door, ask for Maria">
+                        <button type="submit" class="btn btn-ghost">Save</button>
+                    </div>
+                </form>
+                <details class="more mt-12">
+                    <summary>Can't scan or get the code?</summary>
+                    <p class="panel-note">Ask for the six digits under the QR code first. If that's impossible, record the handover anyway; it is marked as unverified.</p>
+                    <form method="post" action="{{ url_for('mark_collected', request_id=record.id) }}">
+                        <button type="submit" class="btn btn-ghost btn-sm">Record without a code</button>
+                    </form>
+                </details>
+            </section>
+        {% endif %}
+
+        {% if not is_provider and status == 'collected' %}
+            <section class="panel">
+                <div class="panel-head"><h2>Did it arrive?</h2></div>
+                <form method="post" action="{{ url_for('confirm_received', request_id=record.id) }}">
+                    <fieldset class="receipt-choice">
+                        <legend class="sr-only">Condition</legend>
+                        <label class="check-item"><input type="radio" name="condition" value="good" checked> Arrived in good condition</label>
+                        <label class="check-item"><input type="radio" name="condition" value="issue"> There was a problem</label>
+                    </fieldset>
+                    <label for="receipt-note">Note <span class="optional">(required if there was a problem)</span></label>
+                    <input type="text" id="receipt-note" name="note" placeholder="e.g. Fed 32 children at dinner, or what went wrong">
+                    <p class="field-hint">A problem closes this pickup without counting it as delivered, and the listing opens to other organizations again.</p>
+                    <button type="submit" class="btn btn-primary btn-block">Confirm receipt</button>
+                </form>
+            </section>
+        {% endif %}
+
+        <section class="panel">
+            <div class="panel-head"><h2>Food</h2><a href="{{ url_for('meal_detail', meal_id=record.meal_id) }}">Listing</a></div>
+            <div class="food-line">
+                {% if meal.image %}<img class="food-line-photo" src="{{ meal.image|photo_url }}" alt="">{% endif %}
+                <div>
+                    <p class="food-line-title">{{ record.meal_title }}</p>
+                    <p class="food-line-sub">
+                        {% if meal.servings %}{{ meal.servings }} servings{% endif %}{% if meal.quantity_note %} · {{ meal.quantity_note }}{% endif %}
+                    </p>
+                </div>
+            </div>
+            <dl class="info info-tight">
+                {% if meal %}<div><dt>Pickup</dt><dd>{{ meal|pickup_window }}</dd></div>{% endif %}
+                {% if storage_options.get(meal.storage) or packaging_options.get(meal.packaging) %}
+                    <div><dt>Handling</dt><dd>{{ [storage_options.get(meal.storage), packaging_options.get(meal.packaging)]|select|join(', ') }}</dd></div>
+                {% endif %}
+                <div><dt>Allergens</dt><dd>{% if meal.allergens %}{{ tags(meal.allergens, allergen_options, 'red') }}{% else %}None listed{% endif %}</dd></div>
+            </dl>
+            {% if record.handover_note and not is_provider %}
+                <p class="req-why"><strong>From the provider</strong> · {{ record.handover_note }}</p>
+            {% endif %}
+        </section>
+
+        <section class="panel">
+            {% if is_provider %}
+                <div class="panel-head"><h2>{{ record.organisation }}</h2><a href="{{ url_for('profile', uid=record.sender_uid) }}">Profile</a></div>
+                <dl class="info info-tight">
+                    <div><dt>Contact</dt><dd>{% if record.sender_phone %}<a href="tel:{{ record.sender_phone }}">{{ record.sender_phone }}</a>{% else %}No number on file{% endif %}</dd></div>
+                    <div><dt>Collector</dt><dd>{{ record.collector_name or 'Not named yet' }}{% if record.collector_phone %} · <a href="tel:{{ record.collector_phone }}">{{ record.collector_phone }}</a>{% endif %}</dd></div>
+                    <div><dt>Arriving</dt><dd>{{ record.pickup_eta or 'In the pickup window' }}</dd></div>
+                    {% if record.people %}<div><dt>Feeding</dt><dd>{{ record.people }} people</dd></div>{% endif %}
+                    {% if record.pickup_note %}<div><dt>Their note</dt><dd>{{ record.pickup_note }}</dd></div>{% endif %}
+                </dl>
+            {% else %}
+                <div class="panel-head"><h2>{{ provider_name }}</h2><a href="{{ url_for('profile', uid=record.owner_uid) }}">Profile</a></div>
+                <dl class="info info-tight">
+                    <div><dt>Contact</dt><dd>{% if provider.phone %}<a href="tel:{{ provider.phone }}">{{ provider.phone }}</a>{% else %}No number on file{% endif %}</dd></div>
+                    {% if provider.operating_hours %}<div><dt>Hours</dt><dd>{{ provider.operating_hours }}</dd></div>{% endif %}
+                </dl>
+                {% if status == 'accepted' %}
+                    <form method="post" action="{{ url_for('pickup_details', request_id=record.id) }}" class="pickup-form">
+                        <input type="hidden" name="next" value="{{ request.path }}">
+                        <p class="panel-sub">Who's collecting</p>
+                        {% if not record.collector_name %}
+                            <p class="field-hint mt-8">Filled in from your request. Change it if someone else is collecting, then save.</p>
+                        {% endif %}
+                        <div class="field-row">
+                            <div>
+                                <label for="collector">Name</label>
+                                <input type="text" id="collector" name="collector_name" value="{{ record.collector_name or record.sender_name or '' }}" placeholder="e.g. Alex Johnson">
+                            </div>
+                            <div>
+                                <label for="collector-phone">Phone</label>
+                                <input type="tel" id="collector-phone" name="collector_phone" value="{{ record.collector_phone or record.sender_phone or '' }}" placeholder="(212) 555-0123">
+                            </div>
+                        </div>
+                        <div class="field-row">
+                            <div>
+                                <label for="eta">Arriving at</label>
+                                <select id="eta" name="pickup_eta">
+                                    <option value="">Any time in the window</option>
+                                    {% for value, label in arrival_choices(meal, record.pickup_eta) %}
+                                        <option value="{{ value }}" {{ 'selected' if value == record.pickup_eta }}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div>
+                                <label for="pickup-note">Note <span class="optional">(optional)</span></label>
+                                <input type="text" id="pickup-note" name="pickup_note" value="{{ record.pickup_note or '' }}" placeholder="e.g. White van">
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-block">Save</button>
+                    </form>
+                {% endif %}
+            {% endif %}
+        </section>
+
+        {% if status == 'accepted' %}
+            <details class="more">
+                <summary>{{ 'Call off this pickup' if is_provider else "Can't make it?" }}</summary>
+                <form method="post" action="{{ url_for('cancel_request', request_id=record.id) }}" class="inline-form">
+                    <label for="cancel-reason">Reason ({{ 'they' if is_provider else 'the provider' }} will see it)</label>
+                    <div class="inline-form-row">
+                        <input type="text" id="cancel-reason" name="reason" placeholder="{{ 'e.g. Nobody came during the window' if is_provider else 'e.g. Our van broke down' }}">
+                        <button type="submit" class="btn btn-ghost">Call off pickup</button>
+                    </div>
+                </form>
+            </details>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+    {% if places %}
+        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+                integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    {% endif %}
+{% endblock %}

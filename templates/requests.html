@@ -1,209 +1,265 @@
 {% extends "base.html" %}
-{% block title %}Requests · MealBridge{% endblock %}
+{% from "_macros.html" import request_badge, food_thumb with context %}
+{% set is_provider = current_user.role == 'donor' %}
+{% block title %}{{ 'Donations' if is_provider else 'Pickups' }} · MealBridge{% endblock %}
+
+{% macro food_line(req) -%}
+    <a href="{{ url_for('meal_detail', meal_id=req.meal_id) }}">{{ req.meal_title }}</a>
+    {%- if req.meal and req.meal.servings %} · {{ req.meal.servings }} servings{% endif %}
+    {%- if req.meal and (req.meal.pickup_date or req.meal.pickup_time) %} · {{ req.meal|pickup_window }}{% endif %}
+{%- endmacro %}
 
 {% block content %}
-<section class="feed-header">
-    <div>
-        <h1>Requests</h1>
-        <p class="muted">
-            {% if pending_requests %}
-                {{ pending_requests }} request{{ 's' if pending_requests != 1 }} waiting for your answer.
-            {% else %}
-                Nothing is waiting for your answer.
-            {% endif %}
-        </p>
+<div class="narrow">
+    <div class="page-head">
+        <div>
+            <h1>{{ 'Donations' if is_provider else 'Pickups' }}</h1>
+            <p>{% if attention %}{{ attention }} waiting on you{% else %}Nothing is waiting on you{% endif %}</p>
+        </div>
+        <a class="btn btn-line btn-sm" href="{{ url_for('history') }}">History</a>
     </div>
-    <a class="btn btn-ghost" href="{{ url_for('dashboard') }}">Back to the feed</a>
-</section>
 
-<h2 class="feed-section">Asked of you</h2>
-{% if received %}
-    <ul class="request-list">
-        {% for req in received %}
-            <li class="request-card request-{{ req.status }}">
-                <div class="request-head">
-                    <div>
-                        <h3 class="request-org">{{ req.organisation }}</h3>
-                        <p class="muted request-meta">
-                            for <a href="{{ url_for('meal_detail', meal_id=req.meal_id) }}">{{ req.meal_title }}</a>
-                            · <time datetime="{{ req.created_at }}">{{ req.created_at|time_ago }}</time>
-                        </p>
-                    </div>
-                    <span class="status status-{{ req.status }}">{{ statuses[req.status] }}</span>
-                </div>
-
-                <dl class="request-facts">
-                    <div>
-                        <dt>Who</dt>
-                        <dd><a href="{{ url_for('profile', uid=req.sender_uid) }}">{{ req.sender_name }}</a></dd>
-                    </div>
-                    {% if req.people %}
-                        <div><dt>People to feed</dt><dd>{{ req.people }}</dd></div>
-                    {% endif %}
-                    <div><dt>Area</dt><dd>{{ req.sender_area|brief_address }}</dd></div>
-                    <div>
-                        <dt>Contact</dt>
-                        <dd>
-                            {% if req.status in ('accepted', 'collected') %}
-                                {{ req.sender_phone or 'No number on file' }}
-                            {% else %}
-                                <span class="muted">Shared once you accept</span>
-                            {% endif %}
-                        </dd>
-                    </div>
-                </dl>
-
-                <blockquote class="detail-quote">{{ req.message }}</blockquote>
-
-                {% if req.status == 'pending' %}
-                    <div class="request-actions">
-                        <form method="post" action="{{ url_for('answer_request', request_id=req.id, status='accepted') }}">
-                            <button type="submit" class="btn btn-primary btn-sm">Accept</button>
-                        </form>
-                        <form method="post" action="{{ url_for('answer_request', request_id=req.id, status='declined') }}">
-                            <button type="submit" class="btn btn-ghost btn-sm">Decline</button>
-                        </form>
-                    </div>
-                {% elif req.status == 'accepted' %}
-                    <p class="muted pickup-hint">
-                        At handover, scan {{ req.organisation }}'s QR code with your phone camera to
-                        mark this picked up.
-                    </p>
-                    <div class="request-actions">
-                        <form method="post" action="{{ url_for('mark_collected', request_id=req.id) }}">
-                            <button type="submit" class="btn btn-ghost btn-sm">Can't scan — confirm manually</button>
-                        </form>
-                    </div>
-                {% elif req.status == 'collected' %}
-                    <p class="muted pickup-hint">
-                        Picked up <time datetime="{{ req.collected_at }}">{{ req.collected_at|time_ago }}</time>.
-                    </p>
-                {% endif %}
-            </li>
-        {% endfor %}
-    </ul>
-{% else %}
-    <p class="muted">Nobody has asked about your posts yet.</p>
-{% endif %}
-
-<h2 class="feed-section">Your requests</h2>
-{% if sent %}
-    <ul class="request-list">
-        {% for req in sent %}
-            <li class="request-card request-{{ req.status }}">
-                <div class="request-head">
-                    <div>
-                        <h3 class="request-org">
-                            <a href="{{ url_for('meal_detail', meal_id=req.meal_id) }}">{{ req.meal_title }}</a>
-                        </h3>
-                        <p class="muted request-meta">
-                            sent <time datetime="{{ req.created_at }}">{{ req.created_at|time_ago }}</time>
-                            {% if req.people %}· for {{ req.people }} people{% endif %}
-                        </p>
-                    </div>
-                    <span class="status status-{{ req.status }}">{{ statuses[req.status] }}</span>
-                </div>
-                <blockquote class="detail-quote">{{ req.message }}</blockquote>
-
-                {% if req.pickup %}
-                    <div class="pickup">
-                        <h4 class="pickup-heading">Where to collect</h4>
-                        <p class="pickup-address">{{ req.pickup.address }}</p>
-                        {% if req.pickup.when or req.pickup.at %}
-                            <p class="muted">
-                                {{ req.pickup.when|on_date }}{% if req.pickup.when and req.pickup.at %} at {% endif %}{{ req.pickup.at }}
-                            </p>
-                        {% endif %}
-
-                        {% if req.pickup.map_url %}
-                            <iframe class="pickup-map" src="{{ req.pickup.map_url }}" loading="lazy"
-                                    referrerpolicy="no-referrer-when-downgrade"
-                                    title="Map of the pickup point"></iframe>
-                        {% endif %}
-
-                        <div class="pickup-links">
-                            {% if req.pickup.directions %}
-                                <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener"
-                                   href="{{ req.pickup.directions }}">Directions</a>
-                            {% endif %}
-                            <a class="btn btn-ghost btn-sm" href="{{ url_for('meal_detail', meal_id=req.meal_id) }}">
-                                Open post
-                            </a>
+    {# ------------------------------------------------------------ provider #}
+    {% if is_provider or waiting or to_hand_over or offers_sent or handed_over %}
+        <div class="section-title"><h2>Requests</h2>{% if waiting %}<span class="section-count">{{ waiting|length }}</span>{% endif %}</div>
+        {% if waiting %}
+            <ul class="req-list">
+                {% for req in waiting %}
+                    <li class="req">
+                        <div class="req-head">
+                            {{ food_thumb(req.meal) }}
+                            <div class="req-head-text">
+                                <p class="req-title"><a href="{{ url_for('profile', uid=req.sender_uid) }}">{{ req.organisation }}</a></p>
+                                <p class="req-sub">{{ food_line(req) }}</p>
+                            </div>
+                            {{ request_badge(req.status) }}
                         </div>
+                        <dl class="req-facts">
+                            {% if req.people %}<div><dt>People</dt><dd>{{ req.people }}</dd></div>{% endif %}
+                            <div><dt>Area</dt><dd>{{ req.sender_area|brief_address }}</dd></div>
+                            {% if req.pickup_eta %}<div><dt>Would collect</dt><dd>{{ req.pickup_eta }}</dd></div>{% endif %}
+                            <div><dt>Asked</dt><dd>{{ req.created_at|time_ago }}</dd></div>
+                        </dl>
+                        <p class="req-message">{{ req.message }}</p>
+                        <div class="req-actions">
+                            <form method="post" action="{{ url_for('answer_request', request_id=req.id, status='accepted') }}">
+                                <button type="submit" class="btn btn-primary btn-sm">Accept</button>
+                            </form>
+                            <form method="post" action="{{ url_for('answer_request', request_id=req.id, status='declined') }}">
+                                <button type="submit" class="btn btn-ghost btn-sm">Decline</button>
+                            </form>
+                            <span class="row-sub">Their phone number is shared once you accept.</span>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="empty empty-small">No requests right now.</p>
+        {% endif %}
+
+        <div class="section-title">
+            <h2>Waiting for pickup</h2>
+            {% if to_hand_over %}<a href="{{ url_for('scan') }}">Scan a pass</a>{% endif %}
+        </div>
+        {% if to_hand_over %}
+            <ul class="req-list">
+                {% for req in to_hand_over %}
+                    <li class="req">
+                        <div class="req-head">
+                            {{ food_thumb(req.meal) }}
+                            <div class="req-head-text">
+                                <p class="req-title"><a href="{{ url_for('profile', uid=req.sender_uid) }}">{{ req.organisation }}</a></p>
+                                <p class="req-sub">{{ food_line(req) }}</p>
+                            </div>
+                            {{ request_badge(req.status) }}
+                        </div>
+                        <dl class="req-facts">
+                            <div><dt>Collector</dt><dd>{{ req.collector_name or 'Not named yet' }}{% if req.collector_phone %} · {{ req.collector_phone }}{% endif %}</dd></div>
+                            <div><dt>Arriving</dt><dd>{{ req.pickup_eta or 'In the window' }}</dd></div>
+                            <div><dt>Contact</dt><dd>{{ req.sender_phone or 'No number on file' }}</dd></div>
+                        </dl>
+                        {% if req.pickup_note %}<p class="req-message">{{ req.pickup_note }}</p>{% endif %}
+                        <div class="req-actions">
+                            <a class="btn btn-primary btn-sm" href="{{ url_for('donation', request_id=req.id) }}">Open pickup</a>
+                            <a class="btn btn-ghost btn-sm" href="{{ url_for('scan') }}" data-scan-open>Scan pass</a>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="empty empty-small">No confirmed pickups.</p>
+        {% endif %}
+
+        {% if offers_sent %}
+            <div class="section-title"><h2>Offers you sent</h2></div>
+            <ul class="req-list">
+                {% for req in offers_sent %}
+                    <li class="req">
+                        <div class="req-head">
+                            {{ food_thumb(req.meal) }}
+                            <div class="req-head-text">
+                                <p class="req-title"><a href="{{ url_for('profile', uid=req.sender_uid) }}">{{ req.organisation }}</a></p>
+                                <p class="req-sub">{{ food_line(req) }} · offered {{ req.created_at|time_ago|lower }}</p>
+                            </div>
+                            {{ request_badge(req.status) }}
+                        </div>
+                        <form method="post" action="{{ url_for('cancel_request', request_id=req.id) }}" class="req-actions">
+                            <button type="submit" class="btn btn-ghost btn-sm">Withdraw offer</button>
+                        </form>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+
+        {% if handed_over %}
+            <div class="section-title"><h2>Handed over</h2></div>
+            <ul class="req-list">
+                {% for req in handed_over %}
+                    <li class="req">
+                        <div class="req-head">
+                            {{ food_thumb(req.meal) }}
+                            <div class="req-head-text">
+                                <p class="req-title">{{ req.organisation }}</p>
+                                <p class="req-sub">{{ food_line(req) }} · {{ req.collected_at|time_ago|lower }}
+                                    ({{ verified_via.get(req.verified_via, 'confirmed')|lower }})</p>
+                            </div>
+                            {{ request_badge(req.status) }}
+                        </div>
+                        <p class="row-sub mt-8">Waiting for them to confirm what arrived. <a href="{{ url_for('donation', request_id=req.id) }}">Open pickup</a></p>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+    {% endif %}
+
+    {# ----------------------------------------------------------- recipient #}
+    {% if not is_provider or offers or passes or to_confirm or asked %}
+        {% if offers %}
+            <div class="section-title" id="offers"><h2>Offers for you</h2><span class="section-count">{{ offers|length }}</span></div>
+            <ul class="req-list">
+                {% for req in offers %}
+                    <li class="req">
+                        <div class="req-head">
+                            {{ food_thumb(req.meal) }}
+                            <div class="req-head-text">
+                                <p class="req-title">{{ food_line(req) }}</p>
+                                <p class="req-sub">from <a href="{{ url_for('profile', uid=req.owner_uid) }}">{{ req.owner_name or 'a provider' }}</a>
+                                    · {{ req.created_at|time_ago|lower }}</p>
+                            </div>
+                            {{ request_badge(req.status) }}
+                        </div>
+                        {% if req.match_reason %}<p class="req-why"><strong>Why you</strong> · {{ req.match_reason }}</p>{% endif %}
+                        {% if req.message %}<p class="req-message">{{ req.message }}</p>{% endif %}
+                        {% if req.meal and req.meal.allergens %}
+                            <p class="req-allergens">Contains {{ req.meal.allergens|map('allergen_label')|join(', ') }}</p>
+                        {% endif %}
+                        <div class="req-actions">
+                            <form method="post" action="{{ url_for('answer_request', request_id=req.id, status='accepted') }}">
+                                <button type="submit" class="btn btn-primary btn-sm">Accept and collect</button>
+                            </form>
+                            <form method="post" action="{{ url_for('answer_request', request_id=req.id, status='declined') }}">
+                                <button type="submit" class="btn btn-ghost btn-sm">Decline</button>
+                            </form>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+
+        <div class="section-title"><h2>Pickup passes</h2>{% if passes %}<span class="section-count">{{ passes|length }}</span>{% endif %}</div>
+        {% if passes %}
+            <ul class="req-list">
+                {% for req in passes %}
+                    <li class="req req-match" id="pass-{{ req.id }}"
+                        data-pass-status-url="{{ url_for('pickup_pass_status', token=req.pickup_token) }}"
+                        data-pass-status="{{ req.status }}">
+                        <div class="req-head">
+                            {{ food_thumb(req.meal) }}
+                            <div class="req-head-text">
+                                <p class="req-title">{{ food_line(req) }}</p>
+                                <p class="req-sub">from {{ req.owner_name or 'the provider' }}{% if req.pickup %} · {{ req.pickup.address|brief_address }}{% endif %}</p>
+                            </div>
+                            {{ request_badge(req.status) }}
+                        </div>
+                        <div class="req-actions">
+                            <a class="btn btn-primary" href="{{ url_for('donation', request_id=req.id) }}">Open pickup and pass</a>
+                            <span class="row-sub">Code {{ req.pickup_code[:3] }} {{ req.pickup_code[3:] }}</span>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="empty empty-small">No pickups confirmed yet. A pass appears here when a provider confirms.</p>
+        {% endif %}
+
+        {% if to_confirm %}
+            <div class="section-title" id="confirm"><h2>Did it arrive?</h2></div>
+            <ul class="req-list">
+                {% for req in to_confirm %}
+                    <li class="req">
+                        <div class="req-head">
+                            {{ food_thumb(req.meal) }}
+                            <div class="req-head-text">
+                                <p class="req-title">{{ food_line(req) }}</p>
+                                <p class="req-sub">Picked up {{ req.collected_at|time_ago|lower }}</p>
+                            </div>
+                            {{ request_badge(req.status) }}
+                        </div>
+                        <form method="post" action="{{ url_for('confirm_received', request_id=req.id) }}">
+                            <fieldset class="receipt-choice">
+                                <legend class="sr-only">Condition</legend>
+                                <label class="check-item"><input type="radio" name="condition" value="good" checked> Arrived in good condition</label>
+                                <label class="check-item"><input type="radio" name="condition" value="issue"> There was a problem</label>
+                            </fieldset>
+                            <label for="receipt-{{ req.id }}">Note <span class="optional">(optional)</span></label>
+                            <input type="text" id="receipt-{{ req.id }}" name="note" placeholder="e.g. Fed 32 children at dinner">
+                            <button type="submit" class="btn btn-primary btn-sm">Confirm receipt</button>
+                        </form>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+
+        {% if asked %}
+            <div class="section-title"><h2>Waiting for an answer</h2></div>
+            <ul class="req-list">
+                {% for req in asked %}
+                    <li class="req">
+                        <div class="req-head">
+                            {{ food_thumb(req.meal) }}
+                            <div class="req-head-text">
+                                <p class="req-title">{{ food_line(req) }}</p>
+                                <p class="req-sub">Asked {{ req.created_at|time_ago|lower }}{% if req.people %} · for {{ req.people }} people{% endif %}</p>
+                            </div>
+                            {{ request_badge(req.status) }}
+                        </div>
+                        <p class="req-message">{{ req.message }}</p>
+                        <form method="post" action="{{ url_for('cancel_request', request_id=req.id) }}" class="req-actions">
+                            <button type="submit" class="btn btn-ghost btn-sm">Withdraw request</button>
+                        </form>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+    {% endif %}
+
+    {% if recent %}
+        <div class="section-title"><h2>Recently closed</h2></div>
+        <ul class="row-list">
+            {% for req in recent %}
+                <li class="row">
+                    <div class="row-main">
+                        <span class="row-title"><a href="{{ url_for('meal_detail', meal_id=req.meal_id) }}">{{ req.meal_title }}</a></span>
+                        <span class="row-sub">
+                            {{ req.organisation if req.owner_uid == current_user.uid else req.owner_name }}
+                            {%- if req.status == 'declined' and req.decline_reason == 'matched_elsewhere' %} · went to another organization
+                            {%- elif req.status == 'cancelled' and req.cancel_reason %} · {{ req.cancel_reason }}{% endif %}
+                        </span>
                     </div>
-
-                    {# Folded away by default: the whole post, without leaving this page. #}
-                    {% set food = req.pickup.meal %}
-                    {% if food %}
-                        <details class="detail-toggle">
-                            <summary>Full details</summary>
-                            <dl class="request-facts detail-toggle-facts">
-                                {% if categories.get(food.category) %}
-                                    <div><dt>Kind of food</dt><dd>{{ categories[food.category] }}</dd></div>
-                                {% endif %}
-                                {% if food.servings %}
-                                    <div><dt>Servings</dt><dd>{{ food.servings }}</dd></div>
-                                {% endif %}
-                                {% if storage_options.get(food.storage) %}
-                                    <div><dt>Storage</dt><dd>{{ storage_options[food.storage] }}</dd></div>
-                                {% endif %}
-                                {% if packaging_options.get(food.packaging) %}
-                                    <div><dt>Packaging</dt><dd>{{ packaging_options[food.packaging] }}</dd></div>
-                                {% endif %}
-                                {% if food.expires_on %}
-                                    <div><dt>Available until</dt><dd>{{ food.expires_on|on_date }}</dd></div>
-                                {% endif %}
-                                <div>
-                                    <dt>Shared by</dt>
-                                    <dd><a href="{{ url_for('profile', uid=food.author_uid) }}">{{ food.author_name }}</a></dd>
-                                </div>
-                            </dl>
-
-                            <p class="detail-toggle-line">
-                                <strong>Allergens</strong>
-                                {% if food.allergens %}
-                                    <span class="detail-allergens">
-                                        {% for key in food.allergens %}
-                                            <span class="allergen-chip">{{ allergen_options.get(key, key) }}</span>
-                                        {% endfor %}
-                                    </span>
-                                {% else %}
-                                    <span class="muted">None listed. Ask the donor if you are unsure.</span>
-                                {% endif %}
-                            </p>
-
-                            {% if food.description %}
-                                <p class="detail-toggle-line">
-                                    <strong>Notes</strong><br>{{ food.description }}
-                                </p>
-                            {% endif %}
-
-                            {% if food.image %}
-                                <img class="detail-toggle-photo" loading="lazy" alt="{{ food.title }}"
-                                     src="{{ url_for('static', filename='uploads/' ~ food.image) }}">
-                            {% endif %}
-                        </details>
-                    {% endif %}
-                {% endif %}
-
-                {% if req.qr %}
-                    <div class="qr-panel">
-                        <h4 class="pickup-heading">Show this when you collect</h4>
-                        <p class="muted">
-                            {{ req.meal_title }} — the person handing the food over scans this
-                            with their phone camera to mark it picked up.
-                        </p>
-                        <div class="qr-frame">{{ req.qr|safe }}</div>
-                    </div>
-                {% elif req.status == 'collected' %}
-                    <p class="status status-collected">
-                        Picked up <time datetime="{{ req.collected_at }}">{{ req.collected_at|time_ago }}</time>
-                    </p>
-                {% endif %}
-            </li>
-        {% endfor %}
-    </ul>
-{% else %}
-    <p class="muted">You have not asked about anything yet.</p>
-{% endif %}
+                    {{ request_badge(req.status) }}
+                </li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+</div>
 {% endblock %}

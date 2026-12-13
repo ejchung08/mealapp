@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "_macros.html" import need_card with context %}
+{% set open_posts = posts|selectattr('state', 'equalto', 'open')|list %}
+{% block title %}My need posts · MealBridge{% endblock %}
+
+{% block content %}
+<div class="board-head">
+    <h1>My need posts <span class="board-count">{{ posts|length }}</span></h1>
+    <p class="board-sub">
+        {% if open_posts %}{{ open_posts|length }} open. Providers nearby can offer food until each deadline.
+        {% else %}Tell providers what you need, and they can answer with food.{% endif %}
+    </p>
+    {% if can_act %}<a class="btn btn-primary board-action" href="{{ url_for('new_need') }}">Post a need</a>{% endif %}
+</div>
+
+{% if posts %}
+    <ul class="need-list">
+        <li class="need-list-head" aria-hidden="true">
+            <span>Status</span><span>Post</span><span>Deadline</span><span></span>
+        </li>
+        {% for need in posts %}{{ need_card(need, 'mine') }}{% endfor %}
+    </ul>
+{% else %}
+    <div class="empty">
+        <strong>No posts yet</strong>
+        Say what you need, for how many people and by when. It comes down by itself at the deadline.
+        {% if can_act %}
+            <div><a class="btn btn-primary" href="{{ url_for('new_need') }}">Post a need</a></div>
+        {% else %}
+            <div>You can post once your organization is verified.</div>
+        {% endif %}
+    </div>
+{% endif %}
+{% endblock %}

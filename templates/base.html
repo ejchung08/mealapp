@@ -1,93 +1,95 @@
 <!DOCTYPE html>
-{#
-  Nav icons are inline SVG: they inherit the link colour, stay sharp at any
-  size, and need no icon font or extra request.
-#}
-{% macro icon(name) %}
-    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-         stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        {%- if name == 'dashboard' -%}
-            <rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/>
-            <rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/>
-            <rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/>
-            <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>
-        {%- elif name == 'profile' -%}
-            <circle cx="12" cy="8" r="3.6"/>
-            <path d="M4.8 20c0-3.8 3.3-5.8 7.2-5.8s7.2 2 7.2 5.8"/>
-        {%- elif name == 'analytics' -%}
-            <path d="M3.5 20.5h17"/>
-            <path d="M7 20.5V12"/>
-            <path d="M12 20.5V4.5"/>
-            <path d="M17 20.5v-5.5"/>
-        {%- elif name == 'requests' -%}
-            <path d="M3.5 13h4.7l1.5 2.6h4.6L15.8 13h4.7"/>
-            <path d="M6 4.5h12l2.5 8.5v5.4a1.6 1.6 0 0 1-1.6 1.6H5.1a1.6 1.6 0 0 1-1.6-1.6V13z"/>
-        {%- elif name == 'logout' -%}
-            <path d="M15.5 16.5l4.5-4.5-4.5-4.5"/>
-            <path d="M20 12H9.5"/>
-            <path d="M12 4.5H5.5v15H12"/>
-        {%- elif name == 'login' -%}
-            <path d="M12.5 7.5L17 12l-4.5 4.5"/>
-            <path d="M17 12H6.5"/>
-            <path d="M14 4.5h4.5v15H14"/>
-        {%- elif name == 'signup' -%}
-            <circle cx="10" cy="8" r="3.4"/>
-            <path d="M3.5 20c0-3.6 3-5.5 6.5-5.5 1.3 0 2.5.3 3.5.8"/>
-            <path d="M18 14v6"/><path d="M15 17h6"/>
-        {%- endif -%}
-    </svg>
-{% endmacro %}
+{# Which top-level section a page belongs to, for the active tab. #}
+{% set section = {
+    'dashboard': 'home', 'meal_detail': 'home', 'new_meal': 'home',
+    'needs': 'needs', 'need_detail': 'needs', 'new_need': 'needs',
+    'requests_page': 'donations', 'history': 'donations', 'donation': 'donations',
+    'scan': 'donations', 'pickup': 'donations',
+    'my_profile': 'profile', 'profile': 'profile', 'edit_profile': 'profile',
+    'admin': 'admin', 'analytics': 'admin',
+}.get(request.endpoint, '') %}
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}MealBridge{% endblock %}</title>
+    <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" sizes="32x32">
+    <link rel="icon" href="{{ url_for('static', filename='icon-192.png') }}" type="image/png" sizes="192x192">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="stylesheet"
+          href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block head %}{% endblock %}
 </head>
-<body>
+{% set can_scan = current_user and current_user.role == 'donor' and can_act and request.endpoint not in ('scan', 'pickup') %}
+<body class="{{ 'has-tabbar' if current_user }} {{ 'has-fab' if can_scan }} {% block body_class %}page-app{% endblock %}">
 <header class="site-header">
-    <a class="brand" href="{{ url_for('index') }}">
-        <span class="brand-mark">🍲</span>
-        <span class="brand-name">MealBridge</span>
-    </a>
-    <nav class="site-nav">
+    <div class="header-inner">
+        <a class="brand" href="{{ url_for('dashboard') if current_user else url_for('index') }}">
+            Meal<span>Bridge</span>
+        </a>
         {% if current_user %}
-            {# aria-label carries the name when the text is hidden on phones. #}
-            <a href="{{ url_for('dashboard') }}" aria-label="Dashboard">
-                {{ icon('dashboard') }}<span class="nav-label">Dashboard</span>
-            </a>
-            <a href="{{ url_for('my_profile') }}" aria-label="Profile">
-                {{ icon('profile') }}<span class="nav-label">Profile</span>
-            </a>
-            {% if is_admin %}
-                <a href="{{ url_for('analytics') }}" aria-label="Analytics">
-                    {{ icon('analytics') }}<span class="nav-label">Analytics</span>
-                </a>
-            {% endif %}
-            <a href="{{ url_for('requests_page') }}" aria-label="Requests">
-                {{ icon('requests') }}<span class="nav-label">Requests</span>
-                {%- if pending_requests %}<span class="nav-badge">{{ pending_requests }}</span>{% endif %}
-            </a>
-            <a class="btn btn-ghost" href="{{ url_for('logout') }}" aria-label="Log out">
-                {{ icon('logout') }}<span class="nav-label">Log out</span>
-            </a>
+            <nav class="site-nav" aria-label="Main">
+                <div class="nav-inner">
+                    <a href="{{ url_for('dashboard') }}" class="{{ 'is-active' if section == 'home' }}"
+                       {% if section == 'home' %}aria-current="page"{% endif %}>Home</a>
+                    <a href="{{ url_for('needs') }}" class="{{ 'is-active' if section == 'needs' }}"
+                       {% if section == 'needs' %}aria-current="page"{% endif %}>{{ 'Needs' if current_user.role == 'donor' else 'My needs' }}</a>
+                    <a href="{{ url_for('requests_page') }}" class="{{ 'is-active' if section == 'donations' }}"
+                       {% if section == 'donations' %}aria-current="page"{% endif %}>
+                        {#- Providers give donations; organizations collect pickups. #}
+                        {{ 'Donations' if current_user.role == 'donor' else 'Pickups' }}
+                        {%- if attention %}<span class="nav-badge" aria-label="{{ attention }} waiting">{{ attention }}</span>{% endif %}
+                    </a>
+                    <a href="{{ url_for('my_profile') }}" class="{{ 'is-active' if section == 'profile' }}"
+                       {% if section == 'profile' %}aria-current="page"{% endif %}>Profile</a>
+                    {% if is_admin %}
+                        <a href="{{ url_for('admin') }}" class="{{ 'is-active' if section == 'admin' }}"
+                           {% if section == 'admin' %}aria-current="page"{% endif %}>
+                            Admin
+                            {%- if pending_orgs %}<span class="nav-badge" aria-label="{{ pending_orgs }} to approve">{{ pending_orgs }}</span>{% endif %}
+                        </a>
+                    {% endif %}
+                </div>
+            </nav>
+            <div class="header-user">
+                <a class="header-org" href="{{ url_for('my_profile') }}">{{ current_user|org_name }}</a>
+                <a class="header-link" href="{{ url_for('logout') }}">Log out</a>
+            </div>
         {% else %}
-            <a href="{{ url_for('login') }}" aria-label="Log in">
-                {{ icon('login') }}<span class="nav-label">Log in</span>
-            </a>
-            <a class="btn btn-primary btn-sm" href="{{ url_for('register') }}" aria-label="Sign up">
-                {{ icon('signup') }}<span class="nav-label">Sign up</span>
-            </a>
+            {# Signing up is offered on the page itself; the header only needs a way back in. #}
+            <div class="header-actions">
+                {% block header_links %}{% endblock %}
+                {% if request.endpoint != 'login' %}
+                    <a class="btn btn-line btn-sm btn-pill" href="{{ url_for('login') }}">Log in</a>
+                {% endif %}
+            </div>
         {% endif %}
-    </nav>
+    </div>
 </header>
 
-<main class="site-main">
+{% block band %}{% endblock %}
+
+<main class="site-main {% block main_class %}{% endblock %}">
+    {% if current_user and verification != 'approved' and not is_admin %}
+        <div class="notice {{ 'notice-warn' if verification == 'pending' else 'notice-error' }} verify-banner">
+            {% if verification == 'pending' %}
+                <strong>{{ current_user|org_name }} is waiting for verification.</strong>
+                You can look around, and <a href="{{ url_for('edit_profile') }}">finish your profile</a> while an admin checks it.
+            {% else %}
+                <strong>{{ current_user|org_name }} was not approved.</strong>
+                {{ current_user.rejection_reason }}
+                <a href="{{ url_for('edit_profile') }}">Update your details</a> to ask for another review.
+            {% endif %}
+        </div>
+    {% endif %}
+
     {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
             <div class="flash-stack">
                 {% for category, message in messages %}
-                    <div class="flash flash-{{ category }}">{{ message }}</div>
+                    <div class="flash flash-{{ category }}" role="status">{{ message }}</div>
                 {% endfor %}
             </div>
         {% endif %}
@@ -96,9 +98,35 @@
     {% block content %}{% endblock %}
 </main>
 
+{% block footer %}
 <footer class="site-footer">
-    <p>MealBridge — sharing surplus meals with the people who need them.</p>
+    <div class="footer-inner">
+        <strong>MealBridge</strong>
+        Surplus food from restaurants, caterers and bakeries, passed to verified organizations nearby.
+    </div>
 </footer>
+{% endblock %}
+
+{% if can_scan %}
+    {# Scanning sits on every provider page: a button in the corner that opens
+       the scanner over whatever is on screen. Without script it is a link to
+       the scan page. #}
+    <a class="fab" href="{{ url_for('scan') }}" data-scan-open aria-label="Scan a pickup pass">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+             stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/>
+            <path d="M8 8h3v3H8zM13 13h3v3h-3zM13 8h3M8 16h3M16 11v-1"/>
+        </svg>
+        <span>Scan</span>
+    </a>
+    <dialog class="modal" data-scan-modal aria-labelledby="scan-modal-title">
+        <div class="modal-head">
+            <h2 id="scan-modal-title">Scan a pickup pass</h2>
+            <button type="button" class="modal-close" data-scan-close>Close</button>
+        </div>
+        {% with prefix = 'modal-' %}{% include "_scanner.html" %}{% endwith %}
+    </dialog>
+{% endif %}
 
 <script src="{{ url_for('static', filename='js/main.js') }}"></script>
 {% block scripts %}{% endblock %}

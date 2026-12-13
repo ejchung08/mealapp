@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% from "_macros.html" import listing_row, need_card, food_thumb with context %}
+{% block title %}{{ user|org_name }} · MealBridge{% endblock %}
+
+{% macro org_board() %}
+    <section class="box">
+        <div class="box-head"><h2>Organizations in need</h2></div>
+        <ul class="mini-list">
+            {% for org in board %}
+                <li>
+                    <a href="{{ url_for('profile', uid=org.uid) }}">
+                        <span class="mini-title">
+                            {{ org|org_name }}
+                        </span>
+                        <span class="mini-sub">
+                            {{ target_groups.get(org.target_group, recipient_types.get(org.org_type, 'Organization')) }}
+                            {%- if org.people_served %} · {{ org.people_served }} people{% endif %}
+                            {%- if org.km is not none %} · {{ '%.1f'|format(org.km) }} km{% endif %}
+                        </span>
+                    </a>
+                </li>
+            {% endfor %}
+        </ul>
+    </section>
+{% endmacro %}
+
+{% block content %}
+<div class="layout">
+    <div class="layout-main">
+        <div class="board-head">
+            <h1>Requests to answer <span class="board-count">{{ to_answer|length }}</span></h1>
+            <a class="board-link" href="{{ url_for('requests_page') }}">All donations</a>
+        </div>
+        {% if to_answer %}
+            <ul class="req-table">
+                <li class="req-table-head" aria-hidden="true">
+                    <span>Organization</span><span>Food</span><span>People</span><span>Collects</span><span></span>
+                </li>
+                {% for req in to_answer %}
+                    <li class="req-row">
+                        <div class="req-row-who">
+                            <a href="{{ url_for('profile', uid=req.sender_uid) }}">{{ req.organisation }}</a>
+                            <span>{{ req.sender_area|brief_address }} · {{ req.created_at|time_ago|lower }}</span>
+                        </div>
+                        <div class="req-row-what">
+                            {{ food_thumb(req.meal) }}
+                            <div>
+                                <a href="{{ url_for('meal_detail', meal_id=req.meal_id) }}">{{ req.meal_title }}</a>
+                                {% if req.message %}<p class="req-row-msg">"{{ req.message }}"</p>{% endif %}
+                            </div>
+                        </div>
+                        <div class="req-row-num"><strong>{{ req.people or '-' }}</strong><span>people</span></div>
+                        <div class="req-row-num"><strong>{{ req.pickup_eta or '-' }}</strong><span>{{ req.meal|pickup_window if req.meal else '' }}</span></div>
+                        <div class="req-row-actions">
+                            <form method="post" action="{{ url_for('answer_request', request_id=req.id, status='accepted') }}">
+                                <button type="submit" class="btn btn-primary btn-sm">Accept</button>
+                            </form>
+                            <form method="post" action="{{ url_for('answer_request', request_id=req.id, status='declined') }}">
+                                <button type="submit" class="btn btn-line btn-sm">Decline</button>
+                            </form>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="empty empty-small">No requests waiting. When an organization asks for your food, it shows here.</p>
+        {% endif %}
+
+        {% if needs %}
+            <div class="section-title">
+                <h2>Needs nearby</h2>
+                <a href="{{ url_for('needs') }}">See all {{ needs_total }}</a>
+            </div>
+            <ul class="need-list">
+                {% for need in needs %}{{ need_card(need) }}{% endfor %}
+            </ul>
+        {% endif %}
+
+        <div class="section-title">
+            <h2>Your listings</h2>
+            {% if live %}<span class="section-count">{{ live|length }}</span>{% endif %}
+        </div>
+        {% if live %}
+            <ul class="posts">
+                {% for meal in live %}{{ listing_row(meal, 'own') }}{% endfor %}
+            </ul>
+        {% else %}
+            <div class="empty">
+                <strong>Nothing listed right now</strong>
+                {% if can_act %}
+                    Food left over? Describe it in a sentence and the form fills itself in.
+                    <div><a class="btn btn-primary" href="{{ url_for('new_meal') }}">List surplus food</a></div>
+                {% else %}
+                    You can list food once your organization is verified.
+                {% endif %}
+            </div>
+        {% endif %}
+
+        {% if past %}
+            <div class="section-title"><h2>Earlier</h2></div>
+            <ul class="posts">
+                {% for meal in past %}{{ listing_row(meal, 'own') }}{% endfor %}
+            </ul>
+        {% endif %}
+
+        {% if board %}<div class="only-narrow mt-24">{{ org_board() }}</div>{% endif %}
+    </div>
+
+    <aside class="layout-aside">
+        <section class="my-box">
+            <div class="my-box-head">
+                <span class="avatar" aria-hidden="true">{{ (user|org_name)[:1]|upper }}</span>
+                <div class="my-box-id">
+                    <p class="my-box-name">{{ user|org_name }}</p>
+                    <p class="my-box-sub">{{ provider_types.get(user.org_type, role_label) }} · {{ user.location|brief_address }}</p>
+                </div>
+            </div>
+            <dl class="my-box-counts my-box-counts-4">
+                <div><dt>Open</dt><dd>{{ stats.open }}</dd></div>
+                <div><dt>Requests</dt><dd>{{ stats.waiting }}</dd></div>
+                <div><dt>Today</dt><dd>{{ stats.today }}</dd></div>
+                <div><dt>Shared</dt><dd>{{ stats.servings }}</dd></div>
+            </dl>
+            <div class="my-box-actions">
+                {% if can_act %}<a class="btn btn-primary" href="{{ url_for('new_meal') }}">List surplus food</a>{% endif %}
+                <a class="btn btn-line" href="{{ url_for('needs') }}">See needs</a>
+            </div>
+        </section>
+
+        <section class="box box-first{{ ' hide-narrow' if not pickups }}">
+            <div class="box-head">
+                <h2>Pickups{% if pickups %} <span class="box-count">{{ pickups|length }}</span>{% endif %}</h2>
+            </div>
+            {% if pickups %}
+                <ul class="mini-list mini-list-photos">
+                    {% for req in pickups %}
+                        <li>
+                            <a href="{{ url_for('donation', request_id=req.id) }}">
+                                {{ food_thumb(req.meal, 'sm') }}
+                                <span class="mini-title">{{ req.organisation }}</span>
+                                <span class="mini-sub">{{ req.meal_title }} · {{ req.meal|pickup_window }}</span>
+                                {% if req.collector_name %}
+                                    <span class="mini-sub">{{ req.collector_name }}{% if req.pickup_eta %}, arriving {{ req.pickup_eta }}{% endif %}</span>
+                                {% endif %}
+                            </a>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p class="box-empty">No pickups confirmed yet. Once you accept a request, it shows here.</p>
+            {% endif %}
+        </section>
+
+        {% if board %}<div class="only-wide">{{ org_board() }}</div>{% endif %}
+    </aside>
+</div>
+{% endblock %}

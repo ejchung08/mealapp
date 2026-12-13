@@ -1,0 +1,145 @@
+{# The organization part of sign-up and of the profile editor.
+   Import with context: {% from "_org_fields.html" import org_fields with context %}
+   `disabled` starts the fields switched off, for the sign-up page, where
+   main.js switches on only the chosen role's section. Ids carry the role so
+   both sections can sit on one page. #}
+
+{# `none_label` adds a last box that rules out the others, like "No
+   restriction"; main.js keeps the two sides from both being ticked. #}
+{% macro checkboxes(name, table, chosen, role, disabled, none_label='', none_checked=False) %}
+    <div class="check-grid">
+        {% for key, label in table.items() %}
+            <label class="check-item">
+                <input type="checkbox" name="{{ name }}" value="{{ key }}"
+                       {{ 'checked' if key in (chosen or []) }} {{ 'disabled' if disabled }}>
+                <span>{{ label }}</span>
+            </label>
+        {% endfor %}
+        {% if none_label %}
+            <label class="check-item">
+                <input type="checkbox" name="{{ name }}_none" value="yes" data-none-for="{{ name }}"
+                       {{ 'checked' if none_checked }} {{ 'disabled' if disabled }}>
+                <span>{{ none_label }}</span>
+            </label>
+        {% endif %}
+    </div>
+{% endmacro %}
+
+{% macro org_fields(role, form, disabled=False) %}
+    {% set types = provider_types if role == 'donor' else recipient_types %}
+    <div class="field-row">
+        <div>
+            <label for="{{ role }}-organization">Organization name</label>
+            <input type="text" id="{{ role }}-organization" name="organization"
+                   value="{{ form.get('organization', '') }}"
+                   placeholder="{{ 'e.g. Sunrise Bakery' if role == 'donor' else "e.g. Hope Children's Center" }}"
+                   required {{ 'disabled' if disabled }} autocomplete="organization">
+        </div>
+        <div>
+            <label for="{{ role }}-org_type">Type of organization</label>
+            <select id="{{ role }}-org_type" name="org_type" required {{ 'disabled' if disabled }}>
+                <option value="" {{ 'selected' if not form.get('org_type') }}>Choose one…</option>
+                {% for key, label in types.items() %}
+                    <option value="{{ key }}" {{ 'selected' if form.get('org_type') == key }}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+    </div>
+
+    {% if role == 'donor' %}
+        <label for="donor-location">Pickup address</label>
+        <input type="text" id="donor-location" name="location" value="{{ form.get('location', '') }}"
+               placeholder="Street, district, city"
+               required {{ 'disabled' if disabled }}>
+        <p class="field-hint">Organizations only see the district and city until a pickup is confirmed.</p>
+
+        <div class="field-row">
+            <div>
+                <label for="donor-operating_hours">Operating hours</label>
+                <input type="text" id="donor-operating_hours" name="operating_hours"
+                       value="{{ form.get('operating_hours', '') }}"
+                       placeholder="e.g. Mon–Sat 10:00–22:00" required {{ 'disabled' if disabled }}>
+            </div>
+            <div>
+                <label for="donor-availability">How often do you have surplus?</label>
+                <select id="donor-availability" name="availability" required {{ 'disabled' if disabled }}>
+                    <option value="" {{ 'selected' if not form.get('availability') }}>Choose one…</option>
+                    {% for key, label in availability_options.items() %}
+                        <option value="{{ key }}" {{ 'selected' if form.get('availability') == key }}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+    {% else %}
+        <label for="community-address">Address</label>
+        <input type="text" id="community-address" name="address" value="{{ form.get('address', '') }}"
+               placeholder="Street, district, city" required {{ 'disabled' if disabled }}
+               autocomplete="street-address">
+        <p class="field-hint">Used to measure distance for matching. Providers see only the district and city.</p>
+
+        <label for="community-target_group">Who you serve</label>
+        <select id="community-target_group" name="target_group" required {{ 'disabled' if disabled }}>
+            <option value="" {{ 'selected' if not form.get('target_group') }}>Choose one…</option>
+            {% for key, label in target_groups.items() %}
+                <option value="{{ key }}" {{ 'selected' if form.get('target_group') == key }}>{{ label }}</option>
+            {% endfor %}
+        </select>
+
+        <div class="field-row">
+            <div>
+                <label for="community-people_served">People you serve</label>
+                <input type="number" id="community-people_served" name="people_served" min="1" step="1"
+                       value="{{ form.get('people_served', '') }}" placeholder="e.g. 40"
+                       required {{ 'disabled' if disabled }}>
+            </div>
+            <div>
+                <label for="community-capacity">Servings you can collect at once</label>
+                <input type="number" id="community-capacity" name="capacity" min="1" step="1"
+                       value="{{ form.get('capacity', '') }}" placeholder="e.g. 50"
+                       aria-describedby="community-capacity-hint"
+                       required {{ 'disabled' if disabled }}>
+                <p class="field-hint" id="community-capacity-hint">Number of servings (1 serving = 1 meal portion)</p>
+            </div>
+        </div>
+
+        <label for="community-pickup_time">When you can usually collect</label>
+        <input type="text" id="community-pickup_time" name="pickup_time"
+               value="{{ form.get('pickup_time', '') }}"
+               placeholder="e.g. Weekdays 17:00–20:00" required {{ 'disabled' if disabled }}>
+
+        <label class="check-item check-single">
+            <input type="checkbox" name="cold_storage" value="yes"
+                   {{ 'checked' if form.get('cold_storage') }} {{ 'disabled' if disabled }}>
+            <span>We have a fridge or freezer for donated food</span>
+        </label>
+
+        <fieldset class="check-group">
+            <legend>Food needs</legend>
+            <p class="field-hint">What would help most? Matching favours these.</p>
+            {{ checkboxes('food_needs', categories, form.get('food_needs'), role, disabled) }}
+            <input type="text" id="community-food_needs_other" name="food_needs_other" class="other-input"
+                   value="{{ form.get('food_needs_other', '') }}" maxlength="100"
+                   placeholder="What other food would help? e.g. Baby formula"
+                   aria-label="Other food needs" data-other-for="food_needs"
+                   {{ 'hidden' if 'other' not in (form.get('food_needs') or []) }} {{ 'disabled' if disabled }}>
+        </fieldset>
+
+        <fieldset class="check-group">
+            <legend>Requirements</legend>
+            <p class="field-hint">Dietary rules every meal you accept must meet.</p>
+            {{ checkboxes('diets', diet_options, form.get('diets'), role, disabled,
+                          none_label='No restriction', none_checked=form.get('no_diets')) }}
+        </fieldset>
+
+        <fieldset class="check-group">
+            <legend>Avoid</legend>
+            <p class="field-hint">Food containing these is never suggested to you.</p>
+            {{ checkboxes('avoid_allergens', allergen_options, form.get('avoid_allergens'), role, disabled) }}
+        </fieldset>
+
+        <label for="community-dietary_notes">Other dietary notes <span class="optional">(optional)</span></label>
+        <input type="text" id="community-dietary_notes" name="dietary_notes"
+               value="{{ form.get('dietary_notes', '') }}"
+               placeholder="e.g. Low salt for residents with high blood pressure" {{ 'disabled' if disabled }}>
+    {% endif %}
+{% endmacro %}

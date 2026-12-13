@@ -1,0 +1,29 @@
+{# The camera and the code box, shared by the scan page and the scan modal.
+   `prefix` keeps the ids apart when both could be on one page. jsQR is only
+   fetched on browsers without a built-in barcode reader, pinned by hash so
+   the CDN cannot swap in different code. #}
+<div class="scanner">
+    <section class="scanner-cam" data-scanner
+             data-jsqr-src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"
+             data-jsqr-integrity="sha384-b5Ya4Bq3qCyz39m2ISh+4DxjAIljdeFwK/BsXLuj9gugaNwAcj/ia15fxNZL9Nlx"
+             data-pickup-base="{{ url_for('pickup', token='TOKEN') }}">
+        <div class="scanner-view">
+            <video data-scanner-video playsinline muted hidden></video>
+            <div class="scanner-frame" aria-hidden="true"></div>
+            <p class="scanner-idle" data-scanner-idle>Camera is off</p>
+        </div>
+        <button type="button" class="btn btn-primary btn-block" data-scanner-start>Start camera</button>
+        <p class="scanner-status" data-scanner-status role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="scanner-code">
+        <h3>Or type the code</h3>
+        <p class="section-desc">Six digits, printed under the QR code on every pass.</p>
+        <form method="post" action="{{ url_for('scan_code') }}" class="code-form">
+            <label for="{{ prefix }}code" class="sr-only">Pickup code</label>
+            <input type="text" id="{{ prefix }}code" name="code" inputmode="numeric" autocomplete="off"
+                   maxlength="7" placeholder="123 456" required>
+            <button type="submit" class="btn btn-dark">Check</button>
+        </form>
+    </section>
+</div>

@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tags with context %}
+{% block title %}Post a need · MealBridge{% endblock %}
+
+{% block content %}
+<div class="form-page">
+    <div class="form-head">
+        <h1>Post a need</h1>
+        <p>Providers nearby see it and can offer food until your deadline. Then it comes down by itself.</p>
+    </div>
+
+    <form method="post" novalidate data-validate>
+        <label for="title">What do you need?</label>
+        <input type="text" id="title" name="title" value="{{ form.get('title', '') }}"
+               placeholder="e.g. Dinner for 35 children on Friday" required>
+
+        <div class="field-row">
+            <div>
+                <label for="category">Kind of food</label>
+                <select id="category" name="category" required>
+                    <option value="" {{ 'selected' if not form.get('category') }}>Choose</option>
+                    {% for key, label in categories.items() %}
+                        <option value="{{ key }}" {{ 'selected' if form.get('category') == key }}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="people">For how many people</label>
+                <input type="number" id="people" name="people" min="1" step="1"
+                       value="{{ form.get('people', '') }}" placeholder="35" required>
+            </div>
+        </div>
+
+        <div class="field-row need-form-deadline">
+            <div>
+                <label for="expires_on">Deadline</label>
+                <input type="date" id="expires_on" name="expires_on"
+                       value="{{ form.get('expires_on', '') }}" min="{{ today }}" required>
+            </div>
+            <div>
+                <label for="closes_at"><span class="sr-only">Deadline </span>Time</label>
+                <input type="time" id="closes_at" name="closes_at" value="{{ form.get('closes_at', '') }}" required>
+            </div>
+        </div>
+        <p class="field-hint">The latest you could still collect food for this. The post comes down then.</p>
+
+        <label for="description">Details <span class="optional">(optional)</span></label>
+        <textarea id="description" name="description" rows="3"
+                  placeholder="When you can collect, whether you have cold storage, anything providers should know">{{ form.get('description', '') }}</textarea>
+
+        {% if current_user.avoid_allergens or current_user.diets %}
+            <div class="note-box">
+                <p><strong>Shown with your post, from your profile</strong></p>
+                {% if current_user.avoid_allergens %}<p class="mt-8">Can't take {{ tags(current_user.avoid_allergens, allergen_options, 'red') }}</p>{% endif %}
+                {% if current_user.diets %}<p class="mt-8">Must be {{ tags(current_user.diets, diet_options, 'green') }}</p>{% endif %}
+                <p class="mt-8"><a href="{{ url_for('edit_profile') }}">Edit in your profile</a></p>
+            </div>
+        {% endif %}
+
+        <button type="submit" class="btn btn-primary btn-block btn-lg">Post</button>
+    </form>
+
+    <p class="auth-alt"><a href="{{ url_for('needs') }}">Cancel</a></p>
+</div>
+{% endblock %}

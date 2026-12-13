@@ -1,0 +1,10 @@
+Stock photos for each kind of food, shown on need posts and on listings
+without a photo of their own. From Unsplash under the Unsplash License (free
+to use, no attribution required; credited here anyway).
+
+cooked.jpg    Jakub Kapusnak    https://unsplash.com/photos/4f4YZfDMLeU
+produce.jpg   Randy Fath        https://unsplash.com/photos/5aJVJvJ9rG8
+bakery.jpg    Tommaso Urli      https://unsplash.com/photos/USg-3Z9T4uY
+packaged.jpg  Ray Shrewsberry   https://unsplash.com/photos/bhni1zsPiio
+drinks.jpg    Zlatko Đurić      https://unsplash.com/photos/U4QkDQW84sg
+other.jpg     Maria Lin Kim     https://unsplash.com/photos/8RaUEd8zD-U

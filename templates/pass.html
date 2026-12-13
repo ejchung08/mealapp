@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Pickup pass · {{ req.meal_title }}{% endblock %}
+{% block head %}
+    {# The link is the pass: keep it out of Referer headers and search engines. #}
+    <meta name="referrer" content="no-referrer">
+    <meta name="robots" content="noindex, nofollow">
+{% endblock %}
+
+{% block content %}
+<div class="ticket-page" data-pass-status-url="{{ url_for('pickup_pass_status', token=req.pickup_token) }}"
+     data-pass-status="{{ req.status }}">
+    <section class="ticket ticket-{{ req.status }}">
+        <header class="ticket-head">
+            <p class="ticket-kicker">MealBridge pickup pass</p>
+            <h1 class="ticket-title">{{ req.meal_title }}</h1>
+            <p class="ticket-sub">
+                For {{ req.organisation }}{% if req.collector_name %} · collected by {{ req.collector_name }}{% endif %}
+            </p>
+        </header>
+        <div class="ticket-cut" aria-hidden="true"></div>
+        <div class="ticket-body">
+            {% if req.status == 'accepted' %}
+                <div class="ticket-qr">{{ qr|safe }}</div>
+                <p class="pass-code">
+                    <span class="pass-code-label">Pickup code</span>
+                    <span class="pass-code-digits">{{ req.pickup_code[:3] }} {{ req.pickup_code[3:] }}</span>
+                </p>
+                <p class="ticket-note">Show this at {{ provider|org_name or req.owner_name }}. Staff scan the code or type the six digits.</p>
+            {% elif req.status in ('collected', 'completed') %}
+                <div class="ticket-state">
+                    <strong>Handed over</strong>
+                    <span>{{ req.collected_at|local_time }}</span>
+                </div>
+            {% elif req.status == 'cancelled' %}
+                <div class="ticket-state">
+                    <strong>This pickup was called off</strong>
+                    {% if req.cancel_reason %}<span>{{ req.cancel_reason }}</span>{% endif %}
+                </div>
+            {% else %}
+                <div class="ticket-state"><strong>This pass is not active</strong></div>
+            {% endif %}
+        </div>
+    </section>
+
+    {% if req.status == 'accepted' %}
+        <div class="ticket-details">
+            <dl class="info">
+                <div><dt>Where</dt><dd>{{ meal.location or 'Ask the organization for the address' }}</dd></div>
+                {% if meal %}<div><dt>When</dt><dd>{{ meal|pickup_window }}</dd></div>{% endif %}
+                <div>
+                    <dt>Provider</dt>
+                    <dd>
+                        {{ provider|org_name or req.owner_name }}
+                        {% if provider.phone %}· <a href="tel:{{ provider.phone }}">{{ provider.phone }}</a>{% endif %}
+                    </dd>
+                </div>
+                {% if meal.servings %}
+                    <div>
+                        <dt>Food</dt>
+                        <dd>
+                            {{ meal.servings }} servings
+                            {%- if storage_options.get(meal.storage) %}, {{ storage_options[meal.storage]|lower }}{% endif %}
+                            {%- if packaging_options.get(meal.packaging) %}, {{ packaging_options[meal.packaging]|lower }}{% endif %}
+                        </dd>
+                    </div>
+                {% endif %}
+                {% if meal.storage in ('refrigerated', 'frozen') %}
+                    <div><dt>Bring</dt><dd>A cool box. This food has to stay cold.</dd></div>
+                {% endif %}
+                {% if meal.allergens %}
+                    <div><dt>Contains</dt><dd>{{ meal.allergens|map('allergen_label')|join(', ') }}</dd></div>
+                {% endif %}
+                {% if req.handover_note %}
+                    <div><dt>Note</dt><dd>{{ req.handover_note }}</dd></div>
+                {% endif %}
+            </dl>
+            {% if place and place.map_url %}
+                <iframe class="pickup-map" src="{{ place.map_url }}" loading="lazy"
+                        referrerpolicy="no-referrer" title="Map of the pickup point"></iframe>
+            {% endif %}
+            {% if place and place.directions %}
+                <a class="btn btn-ghost btn-block" target="_blank" rel="noopener noreferrer"
+                   href="{{ place.directions }}">Directions</a>
+            {% endif %}
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

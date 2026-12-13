@@ -1,211 +1,343 @@
 {% extends "base.html" %}
-{% set is_offer = meal.author_role == 'donor' %}
+{% from "_macros.html" import listing_badge, request_badge, steps, tags, deadline_chip with context %}
 {% block title %}{{ meal.title }} · MealBridge{% endblock %}
 
 {% block content %}
-<p class="crumb"><a href="{{ url_for('dashboard') }}">← Back to the feed</a></p>
+<div class="narrow sheet detail-page">
+    <p class="crumb">
+        <a href="{{ url_for('dashboard') }}">
+            Back
+        </a>
+    </p>
 
-<article class="detail">
-    <div class="detail-media">
-        {% if meal.image %}
-            <img src="{{ url_for('static', filename='uploads/' ~ meal.image) }}" alt="{{ meal.title }}">
-        {% else %}
-            <span class="detail-placeholder" aria-hidden="true">🍲</span>
-        {% endif %}
+    {% if meal.image %}
+        <div class="detail-photo">
+            <img src="{{ meal.image|photo_url }}" alt="{{ meal.title }}">
+        </div>
+    {% endif %}
+
+    <div class="profile-row">
+        <span class="avatar" aria-hidden="true">{{ meal.author_name[:1]|upper }}</span>
+        <div class="profile-row-main">
+            <a class="profile-row-name" href="{{ url_for('profile', uid=meal.author_uid) }}">{{ meal.author_name }}</a>
+            <span class="profile-row-sub">{{ meal.location|brief_address }}</span>
+        </div>
+        {{ listing_badge(state) }}
     </div>
 
-    <div class="detail-body">
+    <div class="detail-head">
         <h1>{{ meal.title }}</h1>
-        <p class="detail-by">
-            {{ 'Shared by' if is_offer else 'Requested by' }}
-            <strong><a href="{{ url_for('profile', uid=meal.author_uid) }}">{{ meal.author_name }}</a></strong>
-            · <time datetime="{{ meal.created_at }}">{{ meal.created_at|time_ago }}</time>
+        <p class="detail-sub">
+            {{ categories.get(meal.category, 'Food') }} · {{ meal.created_at|time_ago }}
+            {%- if meal.assisted_by or meal.ai_assisted %} · drafted with the {% if meal.ai_assisted %}<span class="ai-tag">AI</span> {% endif %}listing assistant{% endif %}
         </p>
-
-        {% if expired %}
-            <p class="detail-flag">This post has expired and is no longer in the feed.</p>
-        {% endif %}
-
-        <dl class="detail-facts">
-            {% if categories.get(meal.category) %}
-                <div><dt>Kind of food</dt><dd>{{ categories[meal.category] }}</dd></div>
-            {% endif %}
-            {% if meal.servings %}
-                <div>
-                    <dt>{{ 'Servings' if is_offer else 'People to feed' }}</dt>
-                    <dd>{{ meal.servings }}</dd>
-                </div>
-            {% endif %}
-            <div>
-                <dt>Area</dt>
-                <dd>
-                    {{ meal.location|brief_address }}
-                    {% if distance_km is not none %}
-                        <span class="muted">· {{ '%.1f'|format(distance_km) }} km from you</span>
-                    {% endif %}
-                    {% if not match and not is_mine %}
-                        <span class="detail-note">Exact address is shared once a request is accepted.</span>
-                    {% endif %}
-                </dd>
-            </div>
-            {% if meal.pickup_date or meal.pickup_time %}
-                <div>
-                    <dt>Pickup</dt>
-                    <dd>{{ meal.pickup_date|on_date }}{% if meal.pickup_date and meal.pickup_time %} at {% endif %}{{ meal.pickup_time }}</dd>
-                </div>
-            {% endif %}
-            {% if meal.expires_on %}
-                <div><dt>Available until</dt><dd>{{ meal.expires_on|on_date }}</dd></div>
-            {% endif %}
-            {% if storage_options.get(meal.storage) %}
-                <div><dt>Storage</dt><dd>{{ storage_options[meal.storage] }}</dd></div>
-            {% endif %}
-            {% if packaging_options.get(meal.packaging) %}
-                <div><dt>Packaging</dt><dd>{{ packaging_options[meal.packaging] }}</dd></div>
-            {% endif %}
-            <div>
-                <dt>Allergens</dt>
-                <dd>
-                    {% if meal.allergens %}
-                        <span class="detail-allergens">
-                            {% for key in meal.allergens %}
-                                <span class="allergen-chip">{{ allergen_options.get(key, key) }}</span>
-                            {% endfor %}
-                        </span>
-                    {% elif is_offer %}
-                        None listed. Ask the donor if you are unsure.
-                    {% else %}
-                        Not applicable.
-                    {% endif %}
-                </dd>
-            </div>
-        </dl>
-
-        {% if meal.description %}
-            <h2 class="detail-heading">Notes</h2>
-            <p class="detail-notes">{{ meal.description }}</p>
-        {% endif %}
-
-        {% if is_mine %}
-            <div class="detail-action">
-                <p class="muted">This is your own post.</p>
-                <a class="btn btn-primary" href="{{ url_for('requests_page') }}">
-                    See requests{{ ' (' ~ pending_requests ~ ' waiting)' if pending_requests }}
-                </a>
-            </div>
-        {% elif my_request %}
-            <div class="detail-action">
-                <h2 class="detail-heading">Your request</h2>
-                <p class="status status-{{ my_request.status }}">
-                    {% if my_request.status == 'accepted' %}Accepted — arrange pickup with {{ meal.author_name }}.
-                    {% elif my_request.status == 'collected' %}Picked up. Thank you.
-                    {% elif my_request.status == 'declined' %}Declined this time.
-                    {% else %}Waiting for a reply.{% endif %}
-                </p>
-                <blockquote class="detail-quote">{{ my_request.message }}</blockquote>
-            </div>
-
-            {% if match %}
-                <section class="match">
-                    <h2 class="detail-heading">You are matched — here is where to go</h2>
-
-                    <dl class="detail-facts">
-                        <div><dt>{{ 'Donor' if is_offer else 'Contact' }}</dt><dd>{{ match.name }}</dd></div>
-                        {% if match.phone %}
-                            <div><dt>Phone</dt><dd><a href="tel:{{ match.phone }}">{{ match.phone }}</a></dd></div>
-                        {% endif %}
-                        {% if match.email %}
-                            <div><dt>Email</dt><dd><a href="mailto:{{ match.email }}">{{ match.email }}</a></dd></div>
-                        {% endif %}
-                        <div><dt>Address</dt><dd>{{ match.address }}</dd></div>
-                        {% if meal.pickup_date or meal.pickup_time %}
-                            <div>
-                                <dt>Pickup</dt>
-                                <dd>{{ meal.pickup_date|on_date }}{% if meal.pickup_date and meal.pickup_time %} at {% endif %}{{ meal.pickup_time }}</dd>
-                            </div>
-                        {% endif %}
-                    </dl>
-
-                    {% if match.map_url %}
-                        <iframe class="match-map" src="{{ match.map_url }}" loading="lazy"
-                                referrerpolicy="no-referrer-when-downgrade"
-                                title="Map of the pickup point"></iframe>
-                        {% if not match.using_google %}
-                            <p class="field-hint">Map data © OpenStreetMap contributors.</p>
-                        {% endif %}
-                    {% else %}
-                        <p class="muted">This address could not be put on a map. The written address above is still correct.</p>
-                    {% endif %}
-
-                    {% if match.trip %}
-                        <div class="match-trip">
-                            <p class="match-trip-main">
-                                <strong>{{ match.trip.driving_minutes }} min</strong> by car
-                                · {{ match.trip.km }} km by road
-                            </p>
-                            <p class="muted">
-                                About {{ match.trip.walking_minutes }} min on foot, estimated from the
-                                road distance. Open transit directions below for live departure times.
-                            </p>
-                        </div>
-                    {% elif not match.have_origin %}
-                        <p class="muted">
-                            Share your current location on the
-                            <a href="{{ url_for('dashboard') }}">feed</a> to see how long the trip takes
-                            from where you are.
-                        </p>
-                    {% endif %}
-
-                    {% if match.directions %}
-                        {# Transit leads: Google cannot serve driving routes inside
-                           South Korea, so the car link is the one likely to come
-                           back empty there. The car estimate above is our own. #}
-                        <div class="match-actions">
-                            <a class="btn btn-primary" target="_blank" rel="noopener"
-                               href="{{ match.directions.transit }}">Transit directions</a>
-                            <a class="btn btn-ghost" target="_blank" rel="noopener"
-                               href="{{ match.directions.walking }}">Walking directions</a>
-                            <a class="btn btn-ghost" target="_blank" rel="noopener"
-                               href="{{ match.directions.driving }}">Driving directions</a>
-                        </div>
-                        <p class="field-hint">
-                            Opens in Google Maps. Google does not provide driving routes inside
-                            South Korea — the car time above is calculated by MealBridge.
-                        </p>
-                    {% endif %}
-                </section>
-            {% endif %}
-        {% elif can_ask %}
-            <div class="detail-action">
-                <h2 class="detail-heading">{{ 'Ask for this food' if is_offer else 'Offer to help' }}</h2>
-                <form method="post" action="{{ url_for('request_meal', meal_id=meal.id) }}" data-validate>
-                    <div class="field-row">
-                        <div>
-                            <label for="organisation">Your group or organisation</label>
-                            <input type="text" id="organisation" name="organisation"
-                                   value="{{ user.name }}" placeholder="e.g. Bright Steps Shelter">
-                        </div>
-                        <div>
-                            <label for="people">People to feed <span class="optional">(optional)</span></label>
-                            <input type="number" id="people" name="people" min="1" step="1"
-                                   placeholder="e.g. 30">
-                        </div>
-                    </div>
-                    <label for="message">Message</label>
-                    <textarea id="message" name="message" rows="3" required
-                              placeholder="Say who you are and when you could collect."></textarea>
-                    <button type="submit" class="btn btn-primary">
-                        {{ 'Send request' if is_offer else 'Send offer' }}
-                    </button>
-                    <p class="field-hint">
-                        {{ meal.author_name }} sees your group, how many people it is for, and this
-                        message. Your phone number is only shared if they accept.
-                    </p>
-                </form>
-            </div>
-        {% elif expired %}
-            <p class="muted">This post is closed, so it can no longer be requested.</p>
-        {% endif %}
     </div>
-</article>
+
+    {{ steps(state, flow) }}
+
+    <dl class="info">
+        {% if meal.servings %}
+            <div>
+                <dt>Amount</dt>
+                <dd>{{ meal.servings }} servings{% if meal.quantity_note %} <span class="muted">({{ meal.quantity_note }})</span>{% endif %}</dd>
+            </div>
+        {% endif %}
+        {% if meal.pickup_date or meal.pickup_time %}
+            <div><dt>Pickup</dt><dd>{{ meal|pickup_window }}</dd></div>
+        {% endif %}
+        <div>
+            <dt>{{ 'Address' if is_mine or match else 'Area' }}</dt>
+            <dd>
+                {% if is_mine or match %}
+                    {{ meal.location }}
+                {% else %}
+                    {{ meal.location|brief_address }}{% if distance_km is not none %} · {{ '%.1f'|format(distance_km) }} km{% endif %}
+                    <span class="note">The exact address is shared once a pickup is confirmed.</span>
+                {% endif %}
+            </dd>
+        </div>
+        {% if meal.expires_on %}
+            <div>
+                <dt>Deadline</dt>
+                <dd>Takes requests until {{ meal|deadline_label }}
+                    {% if state in ('available', 'requested') and (meal|closes_in).startswith('Closes in') %}{{ deadline_chip(meal) }}{% endif %}</dd>
+            </div>
+        {% endif %}
+        {% if storage_options.get(meal.storage) or packaging_options.get(meal.packaging) %}
+            <div>
+                <dt>Handling</dt>
+                <dd>{{ [storage_options.get(meal.storage), packaging_options.get(meal.packaging)]|select|join(', ') }}</dd>
+            </div>
+        {% endif %}
+        <div>
+            <dt>Allergens</dt>
+            <dd>
+                {% if meal.allergens %}{{ tags(meal.allergens, allergen_options, 'red') }}
+                {% else %}None listed. Ask the provider if you're unsure.{% endif %}
+            </dd>
+        </div>
+        {% if meal.diets %}
+            <div><dt>Suitable for</dt><dd>{{ tags(meal.diets, diet_options, 'green') }}</dd></div>
+        {% endif %}
+    </dl>
+
+    {% if meal.description %}
+        <p class="detail-desc">{{ meal.description }}</p>
+    {% endif %}
+
+    <div class="section-sep"></div>
+
+    {% if is_mine %}
+        {# ------------------------------------------------ the provider's view #}
+        {% if state == 'confirmed' and confirmed and confirmed.status == 'accepted' %}
+            <h2 class="block-title">Pickup with {{ confirmed.organisation }}</h2>
+            <a class="btn btn-dark btn-block mb-16" href="{{ url_for('donation', request_id=confirmed.id) }}">Open the pickup screen</a>
+            <dl class="info">
+                <div><dt>When</dt><dd>{{ meal|pickup_window }}{% if confirmed.pickup_eta %}, arriving {{ confirmed.pickup_eta }}{% endif %}</dd></div>
+                <div><dt>Collector</dt><dd>{{ confirmed.collector_name or 'Not named yet' }}{% if confirmed.collector_phone %} · {{ confirmed.collector_phone }}{% endif %}</dd></div>
+                <div><dt>Contact</dt><dd>{{ confirmed.sender_phone or 'No number on file' }}</dd></div>
+                {% if confirmed.pickup_note %}<div><dt>Their note</dt><dd>{{ confirmed.pickup_note }}</dd></div>{% endif %}
+            </dl>
+            <form method="post" action="{{ url_for('handover_note', request_id=confirmed.id) }}" class="inline-form">
+                <input type="hidden" name="next" value="{{ request.path }}">
+                <label for="handover-note">Note for whoever collects</label>
+                <div class="inline-form-row">
+                    <input type="text" id="handover-note" name="note" value="{{ confirmed.handover_note or '' }}"
+                           placeholder="e.g. Side door, ask for Maria">
+                    <button type="submit" class="btn btn-ghost">Save</button>
+                </div>
+            </form>
+            <div class="req-actions">
+                <a class="btn btn-primary" href="{{ url_for('scan') }}">Scan their pass</a>
+                <details class="more">
+                    <summary>Call off this pickup</summary>
+                    <form method="post" action="{{ url_for('cancel_request', request_id=confirmed.id) }}" class="inline-form">
+                        <input type="hidden" name="next" value="{{ request.path }}">
+                        <label for="call-off-reason">Reason (they'll see it)</label>
+                        <div class="inline-form-row">
+                            <input type="text" id="call-off-reason" name="reason" placeholder="e.g. Nobody came during the window">
+                            <button type="submit" class="btn btn-ghost">Call off</button>
+                        </div>
+                    </form>
+                </details>
+            </div>
+        {% elif state == 'picked_up' and confirmed %}
+            <h2 class="block-title">Handed over</h2>
+            <p>{{ confirmed.organisation }} collected this {{ confirmed.collected_at|time_ago|lower }}
+               ({{ verified_via.get(confirmed.verified_via, 'confirmed')|lower }}). Waiting for them to confirm it arrived.</p>
+        {% elif state == 'completed' and confirmed %}
+            <h2 class="block-title">Completed</h2>
+            <p>{{ confirmed.organisation }} confirmed receipt {{ confirmed.completed_at|time_ago|lower }}.</p>
+            {% if confirmed.receipt_ok == false %}
+                <p class="notice notice-error mt-12">They reported a problem: {{ confirmed.receipt_note or 'no details given' }}</p>
+            {% endif %}
+        {% elif state == 'cancelled' %}
+            <p class="muted">You withdrew this listing{% if meal.cancel_reason %}: {{ meal.cancel_reason }}{% endif %}.</p>
+        {% elif state == 'expired' %}
+            <p class="muted">This listing expired without a match.</p>
+        {% endif %}
+
+        {% if waiting %}
+            <div class="section-title"><h2>Requests</h2><span class="section-count">{{ waiting|length }}</span></div>
+            <p class="section-desc">Accepting one confirms the pickup and declines the rest.</p>
+            <ul class="req-list">
+                {% for req in waiting %}
+                    <li class="req">
+                        <div class="req-head">
+                            <div>
+                                <p class="req-title"><a href="{{ url_for('profile', uid=req.sender_uid) }}">{{ req.organisation }}</a></p>
+                                <p class="req-sub">
+                                    {{ req.created_at|time_ago }}{% if req.people %} · for {{ req.people }} people{% endif %}
+                                    {%- if req.pickup_eta %} · would collect at {{ req.pickup_eta }}{% endif %}
+                                </p>
+                            </div>
+                            {{ request_badge(req.status) }}
+                        </div>
+                        <p class="req-message">{{ req.message }}</p>
+                        <div class="req-actions">
+                            <form method="post" action="{{ url_for('answer_request', request_id=req.id, status='accepted') }}">
+                                <input type="hidden" name="next" value="{{ request.path }}">
+                                <button type="submit" class="btn btn-primary btn-sm">Accept</button>
+                            </form>
+                            <form method="post" action="{{ url_for('answer_request', request_id=req.id, status='declined') }}">
+                                <input type="hidden" name="next" value="{{ request.path }}">
+                                <button type="submit" class="btn btn-ghost btn-sm">Decline</button>
+                            </form>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+
+        {% if offered %}
+            <div class="section-title"><h2>Offers you sent</h2></div>
+            <ul class="req-list">
+                {% for req in offered %}
+                    <li class="req">
+                        <div class="req-head">
+                            <div>
+                                <p class="req-title"><a href="{{ url_for('profile', uid=req.sender_uid) }}">{{ req.organisation }}</a></p>
+                                <p class="req-sub">Offered {{ req.created_at|time_ago|lower }}</p>
+                            </div>
+                            {{ request_badge(req.status) }}
+                        </div>
+                        <form method="post" action="{{ url_for('cancel_request', request_id=req.id) }}" class="req-actions">
+                            <input type="hidden" name="next" value="{{ request.path }}">
+                            <button type="submit" class="btn btn-ghost btn-sm">Withdraw offer</button>
+                        </form>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+
+        {% if matches %}
+            {% include "_matches.html" %}
+        {% endif %}
+
+        {% if state in ('available', 'requested', 'confirmed', 'expired') %}
+            <details class="more mt-40">
+                <summary>Withdraw this listing</summary>
+                <form method="post" action="{{ url_for('cancel_meal', meal_id=meal.id) }}" class="inline-form">
+                    <label for="withdraw-reason">Reason <span class="optional">(shown to anyone who asked)</span></label>
+                    <div class="inline-form-row">
+                        <input type="text" id="withdraw-reason" name="reason" placeholder="e.g. Staff finished it at closing">
+                        <button type="submit" class="btn btn-ghost">Withdraw</button>
+                    </div>
+                </form>
+            </details>
+        {% endif %}
+    {% else %}
+        {# ------------------------------------------- an organization's view #}
+        {% if fit %}
+            <h2 class="block-title">For {{ user|org_name }}</h2>
+            {% if fit.blocked or fit.reasons or fit.warnings %}
+                <ul class="fit-list">
+                    {% if fit.blocked %}<li class="fit-no">{{ fit.blocked }}</li>{% endif %}
+                    {% for reason in fit.reasons %}<li class="fit-yes">{{ reason }}</li>{% endfor %}
+                    {% for warning in fit.warnings %}<li class="fit-warn">{{ warning }}</li>{% endfor %}
+                </ul>
+            {% else %}
+                <p class="muted">Nothing in your needs profile speaks for or against it.</p>
+            {% endif %}
+        {% endif %}
+
+        {% if my_request and my_request.status != 'cancelled' and not can_ask %}
+            <div class="section-title">
+                <h2>{{ 'Offered to you' if my_request.initiated_by == 'provider' else 'Your request' }}</h2>
+                {{ request_badge(my_request.status) }}
+            </div>
+
+            {% if my_request.status == 'offered' %}
+                <p>{{ meal.author_name }} would like to give this to {{ user|org_name }}.</p>
+                {% if my_request.match_reason %}
+                    <p class="req-why"><strong>Why you</strong> · {{ my_request.match_reason }}</p>
+                {% endif %}
+                {% if my_request.message %}<p class="req-message">{{ my_request.message }}</p>{% endif %}
+                <div class="req-actions">
+                    <form method="post" action="{{ url_for('answer_request', request_id=my_request.id, status='accepted') }}">
+                        <input type="hidden" name="next" value="{{ url_for('requests_page') }}#pass-{{ my_request.id }}">
+                        <button type="submit" class="btn btn-primary">Accept and collect</button>
+                    </form>
+                    <form method="post" action="{{ url_for('answer_request', request_id=my_request.id, status='declined') }}">
+                        <input type="hidden" name="next" value="{{ request.path }}">
+                        <button type="submit" class="btn btn-ghost">Decline</button>
+                    </form>
+                </div>
+            {% elif my_request.status == 'pending' %}
+                <p class="muted">Waiting for {{ meal.author_name }} to answer.</p>
+                <p class="req-message">{{ my_request.message }}</p>
+                <form method="post" action="{{ url_for('cancel_request', request_id=my_request.id) }}" class="req-actions">
+                    <input type="hidden" name="next" value="{{ request.path }}">
+                    <button type="submit" class="btn btn-ghost btn-sm">Withdraw request</button>
+                </form>
+            {% elif my_request.status == 'accepted' %}
+                <p>Confirmed. Show your pickup pass when you collect.</p>
+                <div class="req-actions">
+                    <a class="btn btn-primary" href="{{ url_for('donation', request_id=my_request.id) }}">Open pickup and pass</a>
+                </div>
+            {% elif my_request.status == 'collected' %}
+                <p>Picked up {{ my_request.collected_at|time_ago|lower }}. Confirm it arrived to complete the donation.</p>
+                <div class="req-actions">
+                    <a class="btn btn-primary" href="{{ url_for('requests_page') }}#confirm">Confirm receipt</a>
+                </div>
+            {% elif my_request.status == 'completed' %}
+                <p>Completed. Thank you for putting this food to use.</p>
+            {% elif my_request.status == 'declined' %}
+                <p class="muted">{{ 'This went to another organization.' if my_request.decline_reason == 'matched_elsewhere' else 'Declined this time.' }}</p>
+            {% endif %}
+        {% endif %}
+
+        {% if can_ask and can_act %}
+            <div class="section-title"><h2>Request this food</h2></div>
+            <form method="post" action="{{ url_for('request_meal', meal_id=meal.id) }}" data-validate class="mt-12">
+                <div class="field-row">
+                    <div>
+                        <label for="organisation">Organization</label>
+                        <input type="text" id="organisation" name="organisation" value="{{ user|org_name }}">
+                    </div>
+                    <div>
+                        <label for="people">People to feed <span class="optional">(optional)</span></label>
+                        <input type="number" id="people" name="people" min="1" step="1"
+                               value="{{ user.people_served or '' }}" placeholder="e.g. 30">
+                    </div>
+                </div>
+                <label for="pickup_eta">When you'd collect <span class="optional">(optional)</span></label>
+                <select id="pickup_eta" name="pickup_eta">
+                    <option value="">Any time in the window</option>
+                    {% for value, label in arrival_choices(meal) %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                </select>
+                <label for="message">Message</label>
+                <textarea id="message" name="message" rows="3" required
+                          placeholder="Who the food is for, and anything the provider should know"></textarea>
+                <p class="field-hint">{{ meal.author_name }} sees your organization and this message. Your phone number is shared only if they accept.</p>
+                <button type="submit" class="btn btn-primary btn-block">Send request</button>
+            </form>
+        {% elif can_ask %}
+            <p class="notice mt-16">You can request food once your organization is verified.</p>
+        {% elif not my_request and state not in ('available', 'requested') %}
+            <p class="muted mt-16">This listing is no longer taking requests.</p>
+        {% endif %}
+
+        {% if match %}
+            <div class="section-sep"></div>
+            <h2 class="block-title">Where to collect</h2>
+            <dl class="info">
+                <div><dt>Provider</dt><dd>{{ match.name }}</dd></div>
+                {% if match.phone %}<div><dt>Phone</dt><dd><a href="tel:{{ match.phone }}">{{ match.phone }}</a></dd></div>{% endif %}
+                {% if match.hours %}<div><dt>Open</dt><dd>{{ match.hours }}</dd></div>{% endif %}
+                <div><dt>Address</dt><dd>{{ match.address }}</dd></div>
+                <div><dt>Pickup</dt><dd>{{ meal|pickup_window }}</dd></div>
+            </dl>
+
+            {% if match.map_url %}
+                <iframe class="match-map" src="{{ match.map_url }}" loading="lazy"
+                        referrerpolicy="no-referrer-when-downgrade" title="Map of the pickup point"></iframe>
+                {% if not match.using_google %}<p class="map-credit">Map data © OpenStreetMap contributors</p>{% endif %}
+            {% else %}
+                <p class="muted mt-12">This address couldn't be placed on a map, but the written address is correct.</p>
+            {% endif %}
+
+            {% if match.trip %}
+                <p class="match-trip">
+                    <strong>{{ match.trip.driving_minutes }} min</strong> by car, {{ match.trip.km }} km by road.
+                    About {{ match.trip.walking_minutes }} min on foot.
+                </p>
+            {% elif not match.have_origin %}
+                <p class="muted mt-8">
+                    Share your location on the <a href="{{ url_for('dashboard') }}">home page</a> to see the travel time.
+                </p>
+            {% endif %}
+
+            {% if match.directions %}
+                {# Transit leads: Google cannot serve driving routes inside South
+                   Korea, so the car link is the one likely to come back empty. #}
+                <div class="match-actions">
+                    <a class="btn btn-primary btn-sm" target="_blank" rel="noopener" href="{{ match.directions.transit }}">Transit directions</a>
+                    <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="{{ match.directions.walking }}">Walking</a>
+                    <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="{{ match.directions.driving }}">Driving</a>
+                </div>
+            {% endif %}
+        {% endif %}
+    {% endif %}
+</div>
 {% endblock %}

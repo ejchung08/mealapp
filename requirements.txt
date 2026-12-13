@@ -3,3 +3,6 @@ firebase-admin==7.5.0
 python-dotenv==1.2.2
 requests==2.34.2
 qrcode==8.2
+openai==3.42.0
+pillow==12.3.0
+tzdata==2026.4

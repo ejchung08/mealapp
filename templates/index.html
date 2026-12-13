@@ -1,18 +1,249 @@
 {% extends "base.html" %}
-{% block title %}MealBridge — share surplus meals{% endblock %}
+{% block title %}MealBridge · Today's leftovers, on tonight's tables{% endblock %}
+{% block main_class %}site-main-full{% endblock %}
+{% block body_class %}page-landing{% endblock %}
+
+{# Hide the sections that rise into view before the first paint, so they
+   don't flash. If landing.js never runs, show them anyway. The hero is
+   never hidden: it's what people see first. #}
+{% block head %}
+<script>
+    if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        document.documentElement.classList.add('reveal-ready');
+        setTimeout(() => {
+            if (!window.__revealed) document.documentElement.classList.remove('reveal-ready');
+        }, 3000);
+    }
+</script>
+{% endblock %}
+
+{% block header_links %}
+    <nav class="landing-nav" aria-label="On this page">
+        <a href="#about">About</a>
+        <a href="#features">Features</a>
+        <a href="#contact">Contact</a>
+    </nav>
+{% endblock %}
+
+{% macro img(name) -%}
+    {{ url_for('static', filename='img/landing/' ~ name ~ '.webp') }}
+{%- endmacro %}
+
+{# A screen from the app. Every one is cut to the same 3:2 frame. #}
+{% macro shot(name, alt) -%}
+    <figure class="lp-shot" data-reveal="rise">
+        <img src="{{ img(name) }}" alt="{{ alt }}" width="1200" height="800" loading="lazy" decoding="async">
+    </figure>
+{%- endmacro %}
 
 {% block content %}
-<section class="hero">
-    <h1>Good food, shared where it's needed.</h1>
-    <p>MealBridge connects meal donors with community groups so surplus meals
-       reach people instead of bins.</p>
-    <div class="hero-actions">
-        {% if current_user %}
-            <a class="btn btn-primary" href="{{ url_for('dashboard') }}">Go to dashboard</a>
-        {% else %}
-            <a class="btn btn-primary" href="{{ url_for('register') }}">Get started</a>
-            <a class="btn btn-ghost" href="{{ url_for('login') }}">Log in</a>
+{# ------------------------------------------------------------------ hero #}
+<section class="lp-hero">
+    <div class="lp-cloth" aria-hidden="true"></div>
+    {# Shooting stars falling behind the hero now and then, each with its own
+       start, length and timing. CSS only; gone for people who ask for less
+       motion. #}
+    <div class="lp-sky" aria-hidden="true">
+        <span style="--x: 38%; --y: -4%; --w: 150px; --t: 11s; --d: .4s"></span>
+        <span style="--x: 63%; --y: 3%; --w: 120px; --t: 13s; --d: 2.6s"></span>
+        <span style="--x: 22%; --y: 12%; --w: 170px; --t: 12s; --d: 5.1s"></span>
+        <span style="--x: 51%; --y: -8%; --w: 140px; --t: 14s; --d: 7.3s"></span>
+        <span style="--x: 90%; --y: 1%; --w: 130px; --t: 12.5s; --d: 3.8s"></span>
+        <span style="--x: 30%; --y: 34%; --w: 110px; --t: 15s; --d: 9.2s"></span>
+        <span style="--x: 76%; --y: 20%; --w: 160px; --t: 13.5s; --d: 11s"></span>
+    </div>
+    <div class="wrap lp-hero-grid">
+        <div>
+            <h1>Today's leftovers,<br>on tonight's tables.</h1>
+            <p class="lp-lead">
+                MealBridge passes surplus food from restaurants, caterers and bakeries
+                to verified shelters, care homes and children's centers nearby.
+            </p>
+            <div class="lp-actions">
+                {% if current_user %}
+                    <a class="btn btn-pill lp-btn-main" href="{{ url_for('dashboard') }}">Open MealBridge</a>
+                {% else %}
+                    <a class="btn btn-pill lp-btn-main" href="{{ url_for('register') }}">Register your organization</a>
+                    <a class="lp-text-link" href="#features">See how it works <span aria-hidden="true">→</span></a>
+                {% endif %}
+            </div>
+        </div>
+        <figure class="lp-photo lp-hero-photo">
+            <img src="{{ img('handover-1000') }}"
+                 srcset="{{ img('handover-1000') }} 1000w, {{ img('handover-2000') }} 2000w"
+                 sizes="(min-width: 961px) 520px, calc(100vw - 32px)"
+                 alt="Two women passing a plate of food between them in front of a pink brick wall"
+                 width="2000" height="1430" fetchpriority="high" decoding="async">
+        </figure>
+    </div>
+</section>
+
+{# ------------------------------------------------------------ motivation #}
+<section class="lp-section" id="motivation">
+    <div class="wrap">
+        <p class="lp-index"><span>01</span>Motivation</p>
+        <div class="lp-why">
+            <div class="lp-why-copy">
+                <h2 class="lp-statement" data-reveal>
+                    Good food is thrown out every night, a few streets from people who go without.
+                    <span>A kitchen closing up has no quick way to find who could use what's left,
+                    and the shelter down the road rarely hears in time.</span>
+                </h2>
+                <div data-reveal style="--d: 1">
+                    <dl class="lp-figures">
+                        <div><dt>Food wasted worldwide in 2022</dt><dd>1.05<small>billion tonnes</small></dd></div>
+                        <div><dt>Of that, wasted by restaurants, caterers and other food services</dt><dd>28%</dd></div>
+                        <div><dt>People affected by hunger the same year</dt><dd>783<small>million</small></dd></div>
+                    </dl>
+                    <p class="lp-source">Source: UNEP Food Waste Index Report 2024</p>
+                </div>
+            </div>
+            <figure class="lp-photo lp-why-photo" data-reveal="rise">
+                <img src="{{ img('serving-570') }}"
+                     srcset="{{ img('serving-570') }} 570w, {{ img('serving-1140') }} 1140w"
+                     sizes="(min-width: 961px) 400px, calc(100vw - 32px)"
+                     alt="A plate of coleslaw and beets held over foil trays at a serving table"
+                     width="1140" height="1333" loading="lazy" decoding="async">
+            </figure>
+        </div>
+    </div>
+</section>
+
+{# ----------------------------------------------------------------- about #}
+<section class="lp-section" id="about">
+    <div class="wrap">
+        <p class="lp-index"><span>02</span>About</p>
+        <div class="lp-head" data-reveal>
+            <h2>Kitchens on one side, <br>communities on the other</h2>
+            <p>MealBridge is a web app for passing on surplus food. Providers list what's left,
+               organizations say once what they need, and every handover is checked and recorded.</p>
+        </div>
+        <div class="lp-sides">
+            <div data-reveal>
+                <h3>Food providers</h3>
+                <p>Restaurants, caterers, bakeries and event kitchens</p>
+                <ul>
+                    <li>List surplus in a sentence</li>
+                    <li>Offer it to the best-matched organization</li>
+                    <li>Scan the pickup pass at the counter</li>
+                    <li>Keep a record of everything you gave</li>
+                </ul>
+                <a class="lp-text-link" href="{{ url_for('register', role='donor') }}">Register as a provider <span aria-hidden="true">→</span></a>
+            </div>
+            <div data-reveal style="--d: 1">
+                <h3>Organizations</h3>
+                <p>Shelters, care homes, children's and welfare centers</p>
+                <ul>
+                    <li>Set needs, allergens and pickup hours once</li>
+                    <li>Get offers that fit you</li>
+                    <li>Send anyone to collect with a pass</li>
+                    <li>Track what you received</li>
+                </ul>
+                <a class="lp-text-link" href="{{ url_for('register', role='community') }}">Register as an organization <span aria-hidden="true">→</span></a>
+            </div>
+        </div>
+        <p class="lp-verified" data-reveal>
+            <strong>Verified first</strong>
+            <span>An admin checks every provider and organization before they can list or request food.</span>
+        </p>
+        {% if totals and totals.donations %}
+            <div class="lp-totals" data-reveal>
+                <p class="lp-totals-title">On MealBridge so far</p>
+                <dl class="lp-figures">
+                    <div><dt>Servings shared</dt><dd>{{ totals.servings }}</dd></div>
+                    <div><dt>Organizations supported</dt><dd>{{ totals.organizations }}</dd></div>
+                    <div><dt>Food kept from waste</dt><dd>{{ totals.kg }}<small>kg</small></dd></div>
+                    <div><dt>CO₂e avoided (est.)</dt><dd>{{ totals.co2e_kg }}<small>kg</small></dd></div>
+                </dl>
+            </div>
         {% endif %}
     </div>
 </section>
+
+{# -------------------------------------------------------------- features #}
+<section class="lp-section" id="features">
+    <div class="wrap">
+        <p class="lp-index"><span>03</span>Features</p>
+        <div class="lp-head" data-reveal>
+            <h2>From leftovers to dinner, <br>in five steps</h2>
+            <p>Each step is a screen in the app, the same for a corner bakery and a hotel kitchen.</p>
+        </div>
+
+        <ol class="lp-timeline">
+            <li class="lp-step">
+                <div class="lp-step-copy" data-reveal>
+                    <span class="lp-step-no">01 · List</span>
+                    <h3>Listed in a sentence</h3>
+                    <p>Describe what's left the way you'd text a colleague. The amount, pickup window,
+                       storage and allergens are filled in for you to check before it goes out.</p>
+                </div>
+                {{ shot('step-list', 'The listing form, with a box to describe the food in your own words') }}
+            </li>
+            <li class="lp-step">
+                <div class="lp-step-copy" data-reveal>
+                    <span class="lp-step-no">02 · Match</span>
+                    <h3>Matches that explain themselves</h3>
+                    <p>Verified organizations nearby are ranked by what they need, distance and pickup
+                       hours, each with its reasons. Food with an allergen an organization avoids
+                       is never suggested to it.</p>
+                </div>
+                {{ shot('step-match', 'Suggested organizations for a listing, each with its match strength and reasons') }}
+            </li>
+            <li class="lp-step">
+                <div class="lp-step-copy" data-reveal>
+                    <span class="lp-step-no">03 · Confirm</span>
+                    <h3>Offers and requests in one place</h3>
+                    <p>Offer a listing to the organization you choose, or answer the ones that ask for it.
+                       Accept one and the others are told it went elsewhere.</p>
+                </div>
+                {{ shot('step-confirm', "A bakery's home screen: today's pickup, its listings and the organizations nearby that need food") }}
+            </li>
+            <li class="lp-step">
+                <div class="lp-step-copy" data-reveal>
+                    <span class="lp-step-no">04 · Hand over</span>
+                    <h3>A pass anyone can carry</h3>
+                    <p>The organization gets a QR pickup pass to send with whoever collects, no account
+                       needed. Scan it at the counter or type the six digits, and the handover is recorded.</p>
+                </div>
+                {{ shot('step-pass', 'A pickup pass with a QR code and a six-digit code') }}
+            </li>
+            <li class="lp-step">
+                <div class="lp-step-copy" data-reveal>
+                    <span class="lp-step-no">05 · Record</span>
+                    <h3>A record you can hand to a funder</h3>
+                    <p>Every donation lands in both sides' history with its date, amount and partner,
+                       downloadable as a spreadsheet. Impact is counted once food changes hands,
+                       and summed up each month.</p>
+                </div>
+                {{ shot('step-record', 'Donation history with totals, and a table of dates, food, recipients and servings') }}
+            </li>
+        </ol>
+    </div>
+</section>
+
+{# --------------------------------------------------------------- contact #}
+<section class="lp-section lp-section-cloth" id="contact">
+    <div class="lp-cloth" aria-hidden="true"></div>
+    <div class="wrap">
+        <p class="lp-index"><span>04</span>Contact</p>
+        <div class="lp-head lp-contact" data-reveal>
+            <h2>Questions, or want MealBridge near you?</h2>
+            <div>
+                <p>Email us</p>
+                <a class="lp-email" href="mailto:{{ contact_email }}">{{ contact_email }}</a>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{# ---------------------------------------------------------------- footer #}
+{% block footer %}
+<footer class="site-footer lp-footer">
+    <div class="wrap lp-footer-inner">© 2026 MealBridge</div>
+</footer>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/landing.js') }}" defer></script>
 {% endblock %}

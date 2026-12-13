@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Scan a pickup pass · MealBridge{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>Scan a pickup pass</h1>
+        <p>Point the camera at the QR code on their phone, or type the code under it.</p>
+    </div>
+</div>
+
+<div class="split">
+    <div class="panel">
+        {% with prefix = '' %}{% include "_scanner.html" %}{% endwith %}
+    </div>
+
+    <aside>
+        <div class="section-title"><h2>Expected</h2></div>
+        {% if expected %}
+            <ul class="row-list">
+                {% for req in expected %}
+                    <li class="row">
+                        <a class="row-link" href="{{ url_for('donation', request_id=req.id) }}">
+                            <span class="row-main">
+                                <span class="row-title">{{ req.organisation }}</span>
+                                <span class="row-sub">{{ req.meal_title }} · {{ req.meal|pickup_window }}</span>
+                                {% if req.collector_name %}
+                                    <span class="row-sub">Collector {{ req.collector_name }}{% if req.pickup_eta %}, arriving {{ req.pickup_eta }}{% endif %}</span>
+                                {% endif %}
+                            </span>
+                        </a>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="empty empty-small">No confirmed pickups right now.</p>
+        {% endif %}
+
+        {% if unconfirmed %}
+            <div class="section-title mt-24"><h2>Waiting for receipt</h2></div>
+            <ul class="row-list">
+                {% for req in unconfirmed %}
+                    <li class="row">
+                        <a class="row-link" href="{{ url_for('pickup', token=req.pickup_token) }}">
+                            <span class="row-main">
+                                <span class="row-title">{{ req.organisation }}</span>
+                                <span class="row-sub">{{ req.meal_title }} · handed over {{ req.collected_at|time_ago|lower }}</span>
+                            </span>
+                            <span class="status status-pending">Pending</span>
+                        </a>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+    </aside>
+</div>
+{% endblock %}

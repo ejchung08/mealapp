@@ -1,99 +1,90 @@
 {% extends "base.html" %}
+{% from "_org_fields.html" import org_fields with context %}
 {% block title %}Sign up · MealBridge{% endblock %}
 
 {% block content %}
-<div class="auth-wrap">
-    <section class="auth-card auth-card-wide">
-        <h1>Create your account</h1>
-        <p class="auth-sub">Your email address is your username.</p>
+<div class="form-page form-page-wide">
+    <div class="form-head">
+        <h1>Register your organization</h1>
+        <p>An admin checks every organization before it can share or request food.</p>
+    </div>
 
-        <form method="post" novalidate data-validate>
-            <fieldset class="role-picker">
-                <legend>I am a…</legend>
-                {% for value, label in roles.items() %}
-                    <label class="role-option">
-                        <input type="radio" name="role" value="{{ value }}"
-                               {% if form.get('role') == value %}checked{% endif %} required>
-                        <span class="role-body">
-                            <span class="role-title">{{ label }}</span>
-                            <span class="role-desc">
-                                {% if value == 'donor' %}
-                                    I have surplus meals to share.
-                                {% else %}
-                                    I receive and distribute meals to people in need.
-                                {% endif %}
-                            </span>
+    <form method="post" novalidate data-validate>
+        <fieldset class="role-picker">
+            <legend>We are a</legend>
+            {% for value, label in roles.items() %}
+                <label class="role-option">
+                    <input type="radio" name="role" value="{{ value }}"
+                           {% if form.get('role') == value %}checked{% endif %} required>
+                    <span class="role-body">
+                        <span class="role-title">{{ label }}</span>
+                        <span class="role-desc">
+                            {% if value == 'donor' %}
+                                Restaurant, caterer, bakery, venue or kitchen with food left over
+                            {% else %}
+                                Welfare center, care home, children's center, shelter or community group
+                            {% endif %}
                         </span>
-                    </label>
-                {% endfor %}
-            </fieldset>
+                    </span>
+                </label>
+            {% endfor %}
+        </fieldset>
 
-            <div class="field-row">
-                <div>
-                    <label for="name">Name</label>
-                    <input type="text" id="name" name="name" value="{{ form.get('name', '') }}"
-                           placeholder="Jane Doe" required autocomplete="name">
-                </div>
-                <div>
-                    <label for="phone">Contact number</label>
-                    <input type="tel" id="phone" name="phone" value="{{ form.get('phone', '') }}"
-                           placeholder="+1 555 123 4567" required autocomplete="tel">
-                </div>
+        {# Only the chosen role's section is switched on; see setupRoleFields in main.js. #}
+        <div class="role-fields" data-role="donor" hidden>
+            <h2 class="form-section">Organization</h2>
+            {{ org_fields('donor', form, disabled=True) }}
+        </div>
+        <div class="role-fields" data-role="community" hidden>
+            <h2 class="form-section">Organization and needs</h2>
+            <p class="form-section-hint">Providers are shown your organization when their food fits these needs.</p>
+            {{ org_fields('community', form, disabled=True) }}
+        </div>
+
+        <h2 class="form-section">Contact and login</h2>
+        <div class="field-row">
+            <div>
+                <label for="name">Contact person</label>
+                <input type="text" id="name" name="name" value="{{ form.get('name', '') }}"
+                       placeholder="Full name" required autocomplete="name">
             </div>
-
-            <label for="email">Email <span class="optional">(this is your username)</span></label>
-            <input type="email" id="email" name="email" value="{{ form.get('email', '') }}"
-                   placeholder="you@example.com" required autocomplete="username">
-
-            <!-- Donor-only fields -->
-            <div class="role-fields" data-role="donor" hidden>
-                <label for="location">Pickup location</label>
-                <input type="text" id="location" name="location"
-                       value="{{ form.get('location', '') }}"
-                       placeholder="Where donors can collect the meals" required disabled>
+            <div>
+                <label for="phone">Phone</label>
+                <input type="tel" id="phone" name="phone" value="{{ form.get('phone', '') }}"
+                       placeholder="(212) 555-0123" required autocomplete="tel">
             </div>
+        </div>
 
-            <!-- Community/receiver-only fields -->
-            <div class="role-fields" data-role="community" hidden>
-                <label for="address">Address</label>
-                <input type="text" id="address" name="address"
-                       value="{{ form.get('address', '') }}"
-                       placeholder="Street address of your group or shelter"
-                       required disabled autocomplete="street-address">
+        <label for="email">Email <span class="optional">(used to log in)</span></label>
+        <input type="email" id="email" name="email" value="{{ form.get('email', '') }}"
+               placeholder="you@example.com" required autocomplete="username">
 
-                <label for="pickup_time">Available pickup time</label>
-                <input type="text" id="pickup_time" name="pickup_time"
-                       value="{{ form.get('pickup_time', '') }}"
-                       placeholder="e.g. Weekdays 18:00–21:00" required disabled>
-            </div>
-
-            <div class="field-row">
-                <div>
-                    <label for="password">Password</label>
-                    <div class="password-field">
-                        <input type="password" id="password" name="password"
-                               placeholder="At least 8 characters" required minlength="8"
-                               autocomplete="new-password">
-                        <button type="button" class="toggle-password" data-target="password"
-                                aria-label="Show password">Show</button>
-                    </div>
-                </div>
-                <div>
-                    <label for="confirm_password">Confirm password</label>
-                    <input type="password" id="confirm_password" name="confirm_password"
-                           placeholder="Repeat password" required autocomplete="new-password">
+        <div class="field-row">
+            <div>
+                <label for="password">Password</label>
+                <div class="password-field">
+                    <input type="password" id="password" name="password"
+                           placeholder="8 characters or more" required minlength="8"
+                           autocomplete="new-password">
+                    <button type="button" class="toggle-password" data-target="password"
+                            aria-label="Show password">Show</button>
                 </div>
             </div>
-
-            <div class="strength" data-strength hidden>
-                <div class="strength-bar"><span></span></div>
-                <span class="strength-label"></span>
+            <div>
+                <label for="confirm_password">Confirm password</label>
+                <input type="password" id="confirm_password" name="confirm_password"
+                       placeholder="Type it again" required autocomplete="new-password">
             </div>
+        </div>
 
-            <button type="submit" class="btn btn-primary btn-block">Create account</button>
-        </form>
+        <div class="strength" data-strength hidden>
+            <div class="strength-bar"><span></span></div>
+            <span class="strength-label"></span>
+        </div>
 
-        <p class="auth-alt">Already have an account? <a href="{{ url_for('login') }}">Log in</a></p>
-    </section>
+        <button type="submit" class="btn btn-primary btn-block">Create account</button>
+    </form>
+
+    <p class="auth-alt">Already registered? <a href="{{ url_for('login') }}">Log in</a></p>
 </div>
 {% endblock %}

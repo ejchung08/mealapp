@@ -1,0 +1,62 @@
+{# Suggested organizations for a listing. Rendered inside meal_detail.html,
+   and on its own by /meals/<id>/matches, which the page fetches when an AI
+   review is still to come. data-fragment-url is what asks for that. #}
+<section class="matches" id="matches"
+         {% if matches.needs_ai %}data-fragment-url="{{ url_for('meal_matches', meal_id=meal.id) }}"{% endif %}>
+    <div class="section-title">
+        <h2>Suggested organizations {% if matches.source == 'ai' %}<span class="ai-tag">AI</span>{% endif %}</h2>
+    </div>
+    <p class="section-desc">
+        Ranked by what they need, distance and pickup hours{{ ', then reviewed by AI' if matches.source == 'ai' }}.
+        Nothing is sent until you offer.
+    </p>
+    {% if matches.needs_ai %}
+        <p class="ai-loading" data-ai-loading>Reviewing with AI…</p>
+    {% endif %}
+
+    {% if matches.cards %}
+        <ul class="row-list">
+            {% for card in matches.cards %}
+                <li class="match-row">
+                    <div class="match-row-main">
+                        <p class="match-row-title">
+                            <a href="{{ url_for('profile', uid=card.org.uid) }}">{{ card.org|org_name }}</a>
+                            <span class="fit fit-{{ card.fit_label }}">{{ card.fit_label|capitalize }} match</span>
+                        </p>
+                        <p class="row-sub">
+                            {{ target_groups.get(card.org.target_group, recipient_types.get(card.org.org_type, 'Organization')) }}
+                            {%- if card.org.people_served %} · {{ card.org.people_served }} people{% endif %}
+                            {%- if card.km is not none %} · {{ '%.1f'|format(card.km) }} km{% endif %}
+                        </p>
+                        <p class="match-why">{{ card.explanation }}</p>
+                        {% for warning in card.warnings %}<p class="match-warn">Check: {{ warning|lower }}</p>{% endfor %}
+                    </div>
+                    <div class="match-row-action">
+                        {% if card.existing and card.existing.status == 'pending' %}
+                            <span class="row-sub">Already asked. Answer above.</span>
+                        {% elif card.existing and card.existing.status == 'offered' %}
+                            <span class="status status-offered">Offer sent</span>
+                        {% else %}
+                            <form method="post" action="{{ url_for('offer_meal', meal_id=meal.id, org_uid=card.org.uid) }}">
+                                <button type="submit" class="btn btn-primary btn-sm">Offer</button>
+                            </form>
+                        {% endif %}
+                    </div>
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p class="empty empty-small">No verified organization fits this listing yet. It stays open for requests.</p>
+    {% endif %}
+
+    {% if matches.ruled_out %}
+        <details class="detail-toggle">
+            <summary>Not suggested: distance, allergens or dietary rules ({{ matches.ruled_out|length }})</summary>
+            <ul class="ruled-out">
+                {% for item in matches.ruled_out %}
+                    <li>{{ item.org|org_name }}: {{ item.blocked }}</li>
+                {% endfor %}
+            </ul>
+        </details>
+    {% endif %}
+</section>

@@ -11,8 +11,19 @@
     {% set pad_left = 44 %}
     {% set pad_bottom = 34 %}
     {% set top = 12 %}
-    {% set peak = [1, buckets|map(attribute=series[0].key)|max,
-                   buckets|map(attribute=series[-1].key)|max]|max %}
+    {# The tallest bar across every series sets the scale. #}
+    {% set scale = namespace(peak=1) %}
+    {% for item in series %}
+        {% set tallest = buckets|map(attribute=item.key)|max %}
+        {% if tallest > scale.peak %}{% set scale.peak = tallest %}{% endif %}
+    {% endfor %}
+    {# Round the top of the scale up so each of the four gridlines is a whole,
+       round step (1, 2, 5, 10, 20, 25, 50, ...) and no label repeats. #}
+    {% set pick = namespace(step=None) %}
+    {% for step in [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000, 50000] %}
+        {% if pick.step is none and step * 4 >= scale.peak %}{% set pick.step = step %}{% endif %}
+    {% endfor %}
+    {% set peak = (pick.step or (scale.peak / 4)|round(0, 'ceil')) * 4 %}
     {% set plot_w = width - pad_left - 8 %}
     {% set plot_h = height - pad_bottom - top %}
     {% set slot = plot_w / buckets|length %}
@@ -36,8 +47,8 @@
                 {% set bar_h = (plot_h * value / peak) if peak else 0 %}
                 <rect class="chart-bar chart-{{ item.tone }}"
                       x="{{ x0 + loop.index0 * bar_w }}" y="{{ top + plot_h - bar_h }}"
-                      width="{{ bar_w - 2 }}" height="{{ bar_h }}" rx="2">
-                    <title>{{ bucket.label }} — {{ item.label }}: {{ value }}{{ unit }}</title>
+                      width="{{ bar_w - 2 }}" height="{{ bar_h }}" rx="1">
+                    <title>{{ bucket.label }}, {{ item.label }}: {{ value }}{{ unit }}</title>
                 </rect>
             {% endfor %}
             {% if buckets|length <= 14 or loop.index0 % 3 == 0 %}
@@ -55,46 +66,78 @@
 {% endmacro %}
 
 {% block content %}
-<section class="feed-header">
+<div class="page-head">
     <div>
         <h1>Analytics</h1>
-        <p class="muted">Every number is counted from the records themselves, not a running tally.</p>
+        <p>Counted from the records themselves, not a running tally.</p>
     </div>
-    <nav class="period-switch">
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('admin') }}">Back to admin</a>
+</div>
+
+{% set m = report.monthly %}
+<div class="section-title">
+    <h2>Impact report, {{ report.month_label }}{{ ' so far' if report.is_current }}</h2>
+    <nav class="report-nav" aria-label="Choose month">
+        <a class="chip-link" href="{{ url_for('analytics', period=period, month=report.prev_month) }}">{{ report.previous_label }}</a>
+        {% if report.next_month %}
+            <a class="chip-link" href="{{ url_for('analytics', period=period, month=report.next_month) }}">Next month</a>
+        {% endif %}
+    </nav>
+</div>
+
+<div class="mt-16">
+    {% with needs_ai = needs_ai %}{% include "_impact_summary.html" %}{% endwith %}
+</div>
+
+<dl class="summary summary-6">
+    <div><dt>Meals shared</dt><dd>{{ m.servings }}</dd></div>
+    <div><dt>Organizations supported</dt><dd>{{ m.organizations }}</dd></div>
+    <div><dt>Food saved (est.)</dt><dd>{{ m.kg }}<small>kg</small></dd></div>
+    <div><dt>CO₂e avoided (est.)</dt><dd>{{ m.co2e_kg }}<small>kg</small></dd></div>
+    <div><dt>Providers donating</dt><dd>{{ m.providers }}</dd></div>
+    <div><dt>Listing to pickup</dt><dd>{{ m.median_hours_to_pickup if m.median_hours_to_pickup is not none else '–' }}<small>h</small></dd></div>
+</dl>
+<p class="summary-note">
+    {{ m.donations }} donation{{ 's' if m.donations != 1 }} completed, {{ m.verified_share }}% checked with a QR code or pickup code.
+    {{ m.listings }} listing{{ 's' if m.listings != 1 }} posted, {{ m.cancelled }} cancelled.
+    All time: {{ report.cumulative.servings }} meal{{ 's' if report.cumulative.servings != 1 }} to
+    {{ report.cumulative.organizations }} organization{{ 's' if report.cumulative.organizations != 1 }},
+    about {{ report.cumulative.kg }} kg of food. Estimates use {{ report.kg_per_serving }} kg per serving and
+    {{ report.co2e_per_kg }} kg CO₂e per kg of food (FAO global average).
+</p>
+
+<div class="section-title">
+    <h2>Activity</h2>
+    <nav class="report-nav" aria-label="Choose period">
         {% for key, meta in periods.items() %}
-            <a class="btn btn-sm {{ 'btn-primary' if key == period else 'btn-ghost' }}"
-               href="{{ url_for('analytics', period=key) }}">{{ meta[0] }}</a>
+            <a class="chip-link{{ ' is-active' if key == period }}"
+               href="{{ url_for('analytics', period=key, month=report.month) }}">{{ meta[0] }}</a>
         {% endfor %}
     </nav>
-</section>
+</div>
 
-<ul class="stat-grid stat-grid-wide">
-    <li class="stat"><span class="stat-number">{{ totals.posts }}</span><span class="stat-label">posts in total</span></li>
-    <li class="stat"><span class="stat-number">{{ totals.matched }}</span><span class="stat-label">matches made</span></li>
-    <li class="stat"><span class="stat-number">{{ totals.collected }}</span><span class="stat-label">pickups completed</span></li>
-    <li class="stat"><span class="stat-number">{{ totals.servings }}</span><span class="stat-label">servings moved</span></li>
-    <li class="stat"><span class="stat-number">{{ totals.kg }}</span><span class="stat-label">kg of waste avoided</span></li>
-    <li class="stat"><span class="stat-number">{{ totals.match_rate }}%</span><span class="stat-label">of requests answered yes</span></li>
-</ul>
+<dl class="summary summary-6 mt-16">
+    <div><dt>Listings in total</dt><dd>{{ totals.posts }}</dd></div>
+    <div><dt>Matches made</dt><dd>{{ totals.matched }}</dd></div>
+    <div><dt>Pickups completed</dt><dd>{{ totals.collected }}</dd></div>
+    <div><dt>Servings moved</dt><dd>{{ totals.servings }}</dd></div>
+    <div><dt>Waste avoided</dt><dd>{{ totals.kg }}<small>kg</small></dd></div>
+    <div><dt>Requests accepted</dt><dd>{{ totals.match_rate }}<small>%</small></dd></div>
+</dl>
 
-<h2 class="feed-section">Sharing and matching · {{ period_label|lower }}</h2>
-<p class="feed-section-note muted">
-    Posts are counted when written; matches when a request was accepted; pickups when the
-    QR code was scanned.
-</p>
+<div class="section-title"><h2>Sharing and matching, {{ period_label|lower }}</h2></div>
+<p class="section-desc">Listings count when posted, matches when accepted, pickups when the pass was checked.</p>
 <div class="chart-card">
     {{ bar_chart(buckets, [
-        {'key': 'shared', 'label': 'Food offered', 'tone': 'green'},
-        {'key': 'wanted', 'label': 'Food requested', 'tone': 'amber'},
+        {'key': 'shared', 'label': 'Food listed', 'tone': 'green'},
+        {'key': 'wanted', 'label': 'Food asked for (older posts)', 'tone': 'amber'},
         {'key': 'matched', 'label': 'Matched', 'tone': 'blue'},
         {'key': 'collected', 'label': 'Picked up', 'tone': 'dark'},
     ]) }}
 </div>
 
-<h2 class="feed-section">Food saved · {{ period_label|lower }}</h2>
-<p class="feed-section-note muted">
-    Counted only once a pickup is confirmed. Weight is an estimate at 0.55 kg per serving.
-</p>
+<div class="section-title"><h2>Food saved, {{ period_label|lower }}</h2></div>
+<p class="section-desc">Only once a pickup is confirmed. Weight is estimated at 0.55 kg per serving.</p>
 <div class="chart-card">
     {{ bar_chart(buckets, [
         {'key': 'servings', 'label': 'Servings', 'tone': 'green'},
@@ -102,44 +145,25 @@
     ]) }}
 </div>
 
-<h2 class="feed-section">Did our recommendations lead anywhere?</h2>
+<div class="section-title"><h2>Did recommendations lead anywhere?</h2></div>
 {% if recommended.impressions %}
-    <p class="feed-section-note muted">
-        Measured by remembering which posts appeared in "Picked for you" for each member,
-        then checking whether the request they sent was for one of them.
+    <p class="section-desc">
+        Each listing shown under "Picked for you" is remembered, then checked against the requests that followed.
     </p>
-    <ul class="stat-grid">
-        <li class="stat">
-            <span class="stat-number">{{ recommended.impressions }}</span>
-            <span class="stat-label">posts recommended</span>
-        </li>
-        <li class="stat">
-            <span class="stat-number">{{ recommended.click_rate }}%</span>
-            <span class="stat-label">of recommendations were acted on</span>
-        </li>
-        <li class="stat">
-            <span class="stat-number">{{ recommended.share_of_requests }}%</span>
-            <span class="stat-label">of all requests started from one</span>
-        </li>
-        <li class="stat">
-            <span class="stat-number">{{ recommended.completion_rate }}%</span>
-            <span class="stat-label">of those reached a real pickup</span>
-        </li>
-    </ul>
-    <p class="field-hint stat-note">
-        {{ recommended.requests }} request{{ 's' if recommended.requests != 1 }} came from a
-        recommendation, {{ recommended.matched }} were accepted and {{ recommended.collected }}
-        ended in a pickup — {{ recommended.kg }} kg of the {{ totals.kg }} kg saved so far.
+    <dl class="summary mt-16">
+        <div><dt>Listings recommended</dt><dd>{{ recommended.impressions }}</dd></div>
+        <div><dt>Acted on</dt><dd>{{ recommended.click_rate }}<small>%</small></dd></div>
+        <div><dt>Of all requests</dt><dd>{{ recommended.share_of_requests }}<small>%</small></dd></div>
+        <div><dt>Reached a pickup</dt><dd>{{ recommended.completion_rate }}<small>%</small></dd></div>
+    </dl>
+    <p class="summary-note">
+        {{ recommended.requests }} request{{ 's' if recommended.requests != 1 }} came from a recommendation,
+        {{ recommended.matched }} were accepted and {{ recommended.collected }} ended in a pickup:
+        {{ recommended.kg }} kg of the {{ totals.kg }} kg saved so far.
     </p>
 {% else %}
-    <div class="empty-state">
-        <p class="empty-mark" aria-hidden="true">📈</p>
-        <h2>Nothing measured yet</h2>
-        <p class="muted">
-            Recommendations only started being recorded now, so this fills in as members
-            browse the feed and send requests. Older activity cannot be attributed
-            retrospectively — nothing was written down at the time.
-        </p>
-    </div>
+    <p class="empty empty-small">
+        Nothing measured yet. This fills in as organizations browse and send requests.
+    </p>
 {% endif %}
 {% endblock %}

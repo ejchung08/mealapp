@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% from "_macros.html" import need_card, sort_links, chosen_filters with context %}
+{% set chips = [] %}
+{% if filters.q %}{% set _ = chips.append(('"' ~ filters.q ~ '"', filter_url(q=None))) %}{% endif %}
+{% if filters.category %}{% set _ = chips.append((categories[filters.category], filter_url(category=None))) %}{% endif %}
+{% if filters.within %}{% set _ = chips.append((distances[filters.within], filter_url(within=None))) %}{% endif %}
+{% if filters.size %}{% set _ = chips.append((sizes[filters.size][0], filter_url(size=None))) %}{% endif %}
+{% if filters.due %}{% set _ = chips.append((dues[filters.due][0], filter_url(due=None))) %}{% endif %}
+{% block title %}Needs nearby · MealBridge{% endblock %}
+
+{% block content %}
+{# Search and filters in one panel. A category button sends the form with its
+   own value; the hidden category after the buttons keeps it otherwise. #}
+<form class="search-panel" method="get" action="{{ url_for('needs') }}" role="search">
+    <div class="sp-query">
+        <label class="sr-only" for="needs-q">Search need posts</label>
+        <input type="search" id="needs-q" name="q" value="{{ filters.q }}"
+               placeholder="Search organizations or food">
+        <button type="submit">Search</button>
+    </div>
+    <div class="sp-row">
+        <span class="sp-label">Food</span>
+        <div class="tabs-line" role="group" aria-label="Kind of food">
+            <button type="submit" name="category" value="" class="tab-btn{{ ' is-active' if not filters.category }}">All</button>
+            {% for key, label in categories.items() %}
+                <button type="submit" name="category" value="{{ key }}"
+                        class="tab-btn{{ ' is-active' if filters.category == key }}">{{ label }}</button>
+            {% endfor %}
+        </div>
+    </div>
+    <input type="hidden" name="category" value="{{ filters.category }}">
+    <input type="hidden" name="sort" value="{{ filters.sort }}">
+    <div class="sp-row">
+        <span class="sp-label">Filter</span>
+        <div class="sp-selects">
+            <select name="within" aria-label="Distance" class="{{ 'is-set' if filters.within }}" data-autosubmit {% if not have_origin %}disabled title="Needs a location to measure from. See the note below."{% endif %}>
+                <option value="">Any distance</option>
+                {% for key, label in distances.items() %}
+                    <option value="{{ key }}" {{ 'selected' if filters.within == key }}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <select name="size" aria-label="How many people" class="{{ 'is-set' if filters.size }}" data-autosubmit>
+                <option value="">Any number of people</option>
+                {% for key, size in sizes.items() %}
+                    <option value="{{ key }}" {{ 'selected' if filters.size == key }}>{{ size[0] }}</option>
+                {% endfor %}
+            </select>
+            <select name="due" aria-label="Deadline" class="{{ 'is-set' if filters.due }}" data-autosubmit>
+                <option value="">Any deadline</option>
+                {% for key, due in dues.items() %}
+                    <option value="{{ key }}" {{ 'selected' if filters.due == key }}>{{ due[0] }}</option>
+                {% endfor %}
+            </select>
+        </div>
+    </div>
+    {{ chosen_filters(chips, url_for('needs')) }}
+    <p class="sp-note" data-location-bar>
+        {% if using_here %}
+            Distances from where you are now. <a href="{{ url_for('clear_location') }}">Use our address instead</a>
+        {% elif not have_origin %}
+            Distance filter is off: your address couldn't be found on the map.
+            <button type="button" class="link-button" data-use-location>Use my current location</button>
+            or <a href="{{ url_for('edit_profile') }}">check your address</a>.
+        {% else %}
+            Distances from {{ home_address|brief_address if home_address else 'your address' }}.
+            <button type="button" class="link-button" data-use-location>Use my current location</button>
+        {% endif %}
+    </p>
+</form>
+
+<div class="board-head">
+    <h1>Needs nearby <span class="board-count">{{ posts|length }}</span></h1>
+    {{ sort_links(sorts, filters.sort) }}
+</div>
+<p class="board-sub">Organizations asking for food. Answer one with "Offer food" and it is offered to them as soon as you list it.</p>
+
+{% if posts %}
+    <ul class="need-list">
+        <li class="need-list-head" aria-hidden="true">
+            <span>Organization</span><span>What they need</span><span>Deadline</span><span></span>
+        </li>
+        {% for need in posts %}{{ need_card(need, 'board' if current_user.role == 'donor' else 'view') }}{% endfor %}
+    </ul>
+{% else %}
+    <div class="empty">
+        {% if filtered %}
+            <strong>No posts match</strong>
+            Try another word, or loosen the filters.
+            <div><a class="btn btn-line" href="{{ url_for('needs') }}">Reset filters</a></div>
+        {% else %}
+            <strong>No open need posts</strong>
+            When an organization nearby asks for food, it shows up here until its deadline.
+        {% endif %}
+    </div>
+{% endif %}
+{% endblock %}

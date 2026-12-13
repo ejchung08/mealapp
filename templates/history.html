@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% set is_provider = current_user.role == 'donor' %}
+{% block title %}Donation history · MealBridge{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>Donation history</h1>
+        <p>Every handover {{ current_user|org_name }} took part in</p>
+    </div>
+    {% if rows %}
+        <a class="btn btn-line btn-sm" href="{{ url_for('history_csv') }}">Download CSV</a>
+    {% endif %}
+</div>
+
+<dl class="summary">
+    <div><dt>Donations</dt><dd>{{ totals.donations }}</dd></div>
+    <div><dt>Servings {{ 'shared' if is_provider else 'received' }}</dt><dd>{{ totals.servings }}</dd></div>
+    <div><dt>Food saved from donation</dt><dd>{{ totals.kg }}<small>kg</small></dd></div>
+    <div><dt>{{ 'Organizations' if is_provider else 'Providers' }}</dt><dd>{{ totals.partners }}</dd></div>
+</dl>
+
+{% if rows %}
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col">Food</th>
+                    <th scope="col">{{ 'Given to' if is_provider else 'From' }}</th>
+                    <th scope="col" class="num">Servings</th>
+                    <th scope="col" class="num">kg</th>
+                    <th scope="col">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in rows %}
+                    <tr>
+                        <td>{{ row.when|local_time }}</td>
+                        <td>
+                            <a href="{{ url_for('meal_detail', meal_id=row.meal_id) }}">{{ row.title }}</a>
+                            {% if categories.get(row.category) %}<span class="cell-note">{{ categories[row.category] }}</span>{% endif %}
+                        </td>
+                        <td>
+                            {% if row.other_uid %}
+                                <a href="{{ url_for('profile', uid=row.other_uid) }}">{{ row.other_name }}</a>
+                            {% else %}{{ row.other_name }}{% endif %}
+                        </td>
+                        <td class="num">{{ row.servings }}</td>
+                        <td class="num">{{ row.kg }}</td>
+                        <td>
+                            <span class="status status-{{ row.status }}">{{ statuses.get(row.status, row.status) }}</span>
+                            <span class="cell-note">
+                                {{ verified_via.get(row.verified_via, '') }}
+                                {%- if row.receipt_ok == false %} · problem reported{% endif %}
+                            </span>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="row-sub">Weight is estimated at 0.55 kg per serving.</p>
+{% else %}
+    <div class="empty">
+        <strong>No donations yet</strong>
+        Completed handovers are recorded here automatically.
+    </div>
+{% endif %}
+{% endblock %}

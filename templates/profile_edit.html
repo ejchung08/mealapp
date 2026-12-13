@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "_org_fields.html" import org_fields with context %}
+{% block title %}Edit profile · MealBridge{% endblock %}
+
+{% block content %}
+<div class="form-page form-page-wide">
+    <div class="form-head">
+        <h1>{{ 'Organization profile' if role == 'donor' else 'Organization and needs' }}</h1>
+        <p>
+            {% if role == 'donor' %}
+                Keep your pickup address and hours current so organizations know when to come.
+            {% else %}
+                Matching reads this to decide which food is offered to you. Keep it current.
+            {% endif %}
+        </p>
+    </div>
+
+    <form method="post" novalidate data-validate>
+        {{ org_fields(role, form) }}
+
+        <h2 class="form-section">Contact</h2>
+        <div class="field-row">
+            <div>
+                <label for="name">Contact person</label>
+                <input type="text" id="name" name="name" value="{{ form.get('name', '') }}"
+                       required autocomplete="name">
+            </div>
+            <div>
+                <label for="phone">Phone</label>
+                <input type="tel" id="phone" name="phone" value="{{ form.get('phone', '') }}"
+                       placeholder="(212) 555-0123" required autocomplete="tel">
+            </div>
+        </div>
+        <p class="field-hint">Shared only with the other side of a confirmed pickup.</p>
+
+        <button type="submit" class="btn btn-primary btn-block">Save</button>
+    </form>
+
+    <p class="auth-alt"><a href="{{ url_for('my_profile') }}">Cancel</a></p>
+</div>
+{% endblock %}

@@ -1,76 +1,127 @@
 {% extends "base.html" %}
+{% from "_macros.html" import tags, listing_row, need_card with context %}
 {% set donor = stats.is_donor %}
-{% block title %}{{ person.name }} · MealBridge{% endblock %}
+{% set area = (person.location or person.address)|brief_address %}
+{% block title %}{{ person|org_name }} · MealBridge{% endblock %}
 
-{% block content %}
-<p class="crumb"><a href="{{ url_for('dashboard') }}">← Back to the feed</a></p>
+{# Facts as a ruled table, the way job boards print a company's details: two
+   pairs to a line, and long ones across the whole line. An odd pair out
+   takes the whole last line so the ruling stays even. #}
+{% macro info_grid(pairs, wide=[]) %}
+    <dl class="info-grid">
+        {% for label, value in pairs %}
+            {% set whole = loop.last and pairs|length is odd %}
+            <dt{% if whole %} class="is-wide"{% endif %}>{{ label }}</dt>
+            <dd{% if whole %} class="is-wide"{% endif %}>{{ value }}</dd>
+        {% endfor %}
+        {% for label, value in wide %}
+            <dt class="is-wide">{{ label }}</dt>
+            <dd class="is-wide">{{ value }}</dd>
+        {% endfor %}
+    </dl>
+{% endmacro %}
 
-<section class="profile-head">
-    <div class="profile-avatar" aria-hidden="true">{{ person.name[:1]|upper }}</div>
-    <div>
-        <h1>{{ person.name }}{% if is_me %} <span class="profile-you">you</span>{% endif %}</h1>
-        <p class="muted">
-            {{ role_label }}
-            · {{ (person.location or person.address)|brief_address }}
-            {% if stats.since %}· Member since {{ stats.since|on_month }}{% endif %}
-        </p>
+{% block band %}
+<section class="page-band">
+    <div class="page-band-inner">
+        <div class="profile-id">
+            <p class="profile-kind">{{ 'Food provider' if donor else 'Recipient organization' }}</p>
+            <h1 class="profile-name">{{ person|org_name }}</h1>
+            <p class="profile-meta">
+                <span class="profile-state profile-state-{{ person_verification }}">{{ verification_states[person_verification] }}</span>
+                <span>{{ (provider_types if donor else recipient_types).get(person.org_type, person_role) }}</span>
+                {% if area %}<span>{{ area }}</span>{% endif %}
+                {% if stats.since %}<span>Member since {{ stats.since|on_month }}</span>{% endif %}
+            </p>
+        </div>
+        {% if is_me %}
+            <div class="page-band-actions">
+                <a class="btn btn-line btn-sm" href="{{ url_for('edit_profile') }}">Edit profile</a>
+                <a class="btn btn-line btn-sm" href="{{ url_for('history') }}">History</a>
+            </div>
+        {% endif %}
     </div>
 </section>
+{% endblock %}
 
-<h2 class="feed-section">{{ 'Their impact' if not is_me else 'Your impact' }}</h2>
-<p class="feed-section-note muted">
-    Counted from completed pickups only — nothing is counted until the food has
-    actually changed hands.
-</p>
+{% block content %}
+<div class="layout">
+    <div class="layout-main">
+        <div class="section-title"><h2>Organization details</h2></div>
+        {% set pairs = [] %}
+        {% set _ = pairs.append(('Type', (provider_types if donor else recipient_types).get(person.org_type, person_role))) %}
+        {% if area %}{% set _ = pairs.append(('Area', area)) %}{% endif %}
+        {% if donor %}
+            {% if person.operating_hours %}{% set _ = pairs.append(('Open', person.operating_hours)) %}{% endif %}
+            {% if availability_options.get(person.availability) %}{% set _ = pairs.append(('Has surplus', availability_options[person.availability])) %}{% endif %}
+        {% else %}
+            {% if target_groups.get(person.target_group) %}{% set _ = pairs.append(('Serves', target_groups[person.target_group])) %}{% endif %}
+            {% if person.people_served %}{% set _ = pairs.append(('People', person.people_served ~ ' people')) %}{% endif %}
+            {% if person.pickup_time %}{% set _ = pairs.append(('Collects', person.pickup_time)) %}{% endif %}
+            {% if person.capacity %}{% set _ = pairs.append(('Can take', 'Up to ' ~ person.capacity ~ ' servings' ~ (', has cold storage' if person.cold_storage else ''))) %}{% endif %}
+        {% endif %}
+        {{ info_grid(pairs) }}
 
-<ul class="stat-grid">
-    <li class="stat">
-        <span class="stat-number">{{ stats.kg }}</span>
-        <span class="stat-label">kg of food waste avoided</span>
-    </li>
-    <li class="stat">
-        <span class="stat-number">{{ stats.servings }}</span>
-        <span class="stat-label">{{ 'servings donated' if donor else 'servings received' }}</span>
-    </li>
-    <li class="stat">
-        <span class="stat-number">{{ stats.exchanges }}</span>
-        <span class="stat-label">completed {{ 'handover' if stats.exchanges == 1 else 'handovers' }}</span>
-    </li>
-    <li class="stat">
-        <span class="stat-number">{{ stats.people_helped }}</span>
-        <span class="stat-label">
-            {% if donor %}
-                {{ 'group' if stats.people_helped == 1 else 'groups' }} helped
+        {% if not donor %}
+            <div class="section-title"><h2>{{ 'Our food needs' if is_me else 'Food they need' }}</h2></div>
+            {% if person.food_needs or person.diets or person.no_diets or person.avoid_allergens or person.dietary_notes %}
+                {% set wide = [] %}
+                {% if person.food_needs %}{% set _ = wide.append(('Needs', tags(person.food_needs, categories))) %}{% endif %}
+                {% if person.food_needs_other %}{% set _ = wide.append(('Other needs', person.food_needs_other)) %}{% endif %}
+                {% if person.diets %}{% set _ = wide.append(('Must be', tags(person.diets, diet_options, 'green'))) %}{% elif person.no_diets %}{% set _ = wide.append(('Must be', 'No restriction')) %}{% endif %}
+                {% if person.avoid_allergens %}{% set _ = wide.append(("Can't take", tags(person.avoid_allergens, allergen_options, 'red'))) %}{% endif %}
+                {% if person.dietary_notes %}{% set _ = wide.append(('Notes', person.dietary_notes)) %}{% endif %}
+                {{ info_grid([], wide) }}
             {% else %}
-                {{ 'donor' if stats.people_helped == 1 else 'donors' }} collected from
+                <p class="empty empty-small">
+                    {% if is_me %}Your needs profile is empty, so providers can't be shown your organization yet.
+                        <a href="{{ url_for('edit_profile') }}">Fill it in</a>.
+                    {% else %}No needs listed yet.{% endif %}
+                </p>
             {% endif %}
-        </span>
-    </li>
-</ul>
 
-<p class="field-hint stat-note">
-    Weight is an estimate: {{ kg_per_serving }} kg per serving, the figure food banks
-    use to convert between meals and kilograms.
-</p>
+            <div class="section-title">
+                <h2>Open need posts</h2>
+                {% if open_needs %}<span class="section-count">{{ open_needs|length }}</span>{% endif %}
+            </div>
+            {% if open_needs %}
+                <ul class="need-list">
+                    {% for need in open_needs %}
+                        {{ need_card(need, 'mine' if is_me else ('board' if current_user.role == 'donor' else 'view')) }}
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p class="empty empty-small">No open posts right now.</p>
+            {% endif %}
+        {% else %}
+            <div class="section-title">
+                <h2>Sharing now</h2>
+                {% if posts %}<span class="section-count">{{ posts|length }}</span>{% endif %}
+            </div>
+            {% if posts %}
+                <ul class="posts">
+                    {% for post in posts %}{{ listing_row(post) }}{% endfor %}
+                </ul>
+            {% else %}
+                <p class="empty empty-small">Nothing open right now.</p>
+            {% endif %}
+        {% endif %}
+    </div>
 
-<h2 class="feed-section">
-    {{ 'Currently sharing' if donor else 'Currently asking for' }}
-    <span class="muted">({{ posts|length }})</span>
-</h2>
-{% if posts %}
-    <ul class="profile-posts">
-        {% for post in posts %}
-            <li>
-                <a href="{{ url_for('meal_detail', meal_id=post.id) }}">{{ post.title }}</a>
-                <span class="muted">
-                    {% if categories.get(post.category) %}{{ categories[post.category] }} · {% endif %}
-                    {% if post.servings %}{{ post.servings }} servings · {% endif %}
-                    {{ post.location|brief_address }}
-                </span>
-            </li>
-        {% endfor %}
-    </ul>
-{% else %}
-    <p class="muted">Nothing open right now.</p>
-{% endif %}
+    <aside class="layout-aside">
+        <section class="box">
+            <div class="box-head"><h2>Track record</h2></div>
+            <dl class="record-list">
+                <div><dt>Handovers</dt><dd>{{ stats.exchanges }}</dd></div>
+                <div><dt>Servings {{ 'donated' if donor else 'received' }}</dt><dd>{{ stats.servings }}</dd></div>
+                <div><dt>Food saved (est.)</dt><dd>{{ stats.kg }} kg</dd></div>
+                <div><dt>{{ 'Organizations helped' if donor else 'Providers' }}</dt><dd>{{ stats.people_helped }}</dd></div>
+            </dl>
+            <p class="box-foot">Counted from completed pickups only.</p>
+        </section>
+        {% if not is_me %}
+            <p class="aside-note">Phone numbers and the contact person are shared once a request is accepted.</p>
+        {% endif %}
+    </aside>
+</div>
 {% endblock %}

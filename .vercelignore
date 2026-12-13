@@ -1,0 +1,18 @@
+# Left out of what the Vercel CLI uploads: local-only files and secrets.
+# Secrets are set as Vercel environment variables instead (see .env.example).
+.venv/
+venv/
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+serviceAccount.json
+serviceAccountKey.json
+static/uploads/
+.geocache.json
+.routecache.json
+.idea/
+scripts/
+# Competition write-ups kept next to the code, not part of the site.
+*.docx

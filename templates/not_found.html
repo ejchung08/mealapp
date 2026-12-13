@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Not found · MealBridge{% endblock %}
+
+{% block content %}
+<div class="empty">
+    <strong>This page doesn't exist</strong>
+    The link may be mistyped, or what it pointed to has been removed.
+    <div>
+        <a class="btn btn-ghost" href="{{ url_for('dashboard') if current_user else url_for('index') }}">
+            {{ 'Go home' if current_user else 'Go to the front page' }}
+        </a>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,23 @@
+{# The written impact summary. Rendered inside analytics.html, and on its own
+   by /admin/impact-summary, which the page fetches when AI has not yet
+   written one for these numbers. #}
+<div class="impact-summary"
+     {% if needs_ai %}data-fragment-url="{{ url_for('impact_summary', month=report.month) }}"{% endif %}>
+    <div class="impact-summary-head">
+        <p class="impact-headline">{{ summary.headline }}</p>
+        {% if summary.source == 'ai' %}<span class="ai-tag">AI</span>{% endif %}
+    </div>
+    <p class="impact-text">{{ summary.summary }}</p>
+    {% if summary.highlights %}
+        <ul class="impact-highlights">
+            {% for line in summary.highlights %}<li>{{ line }}</li>{% endfor %}
+        </ul>
+    {% endif %}
+    {% if needs_ai %}
+        <p class="ai-loading impact-source" data-ai-loading>Writing the summary with AI…</p>
+    {% else %}
+        <p class="impact-source mt-12">
+            {{ 'Written by AI from the numbers below.' if summary.source == 'ai' else 'Put together from the numbers below.' }}
+        </p>
+    {% endif %}
+</div>

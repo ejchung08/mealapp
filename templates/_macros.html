@@ -1,0 +1,180 @@
+{# Shared pieces. Import with context so the label tables are visible:
+   {% from "_macros.html" import listing_row with context %} #}
+
+{% macro listing_badge(state) -%}
+    <span class="status status-{{ state }}">{{ listing_states.get(state, state) }}</span>
+{%- endmacro %}
+
+{% macro request_badge(status) -%}
+    <span class="status status-{{ status }}">{{ statuses.get(status, status) }}</span>
+{%- endmacro %}
+
+{% macro tags(keys, table, tone='') -%}
+    <span class="tags">
+        {%- for key in keys %}<span class="tag {{ 'tag-' ~ tone if tone }}">{{ table.get(key, key) }}</span>{% endfor -%}
+    </span>
+{%- endmacro %}
+
+{# Where a listing is on its way from available to completed, drawn like a
+   delivery tracker. #}
+{% macro steps(state, flow) %}
+    {% if state in ('cancelled', 'expired') %}
+        <p class="steps-closed">
+            {{ 'This listing was withdrawn.' if state == 'cancelled' else 'This listing expired without a match.' }}
+        </p>
+    {% else %}
+        {% set reached = flow.index(state) if state in flow else 0 %}
+        <ol class="steps" aria-label="Listing progress">
+            {% for step in flow %}
+                <li class="{{ 'is-done' if loop.index0 < reached }}{{ 'is-current' if loop.index0 == reached }}"
+                    {% if loop.index0 == reached %}aria-current="step"{% endif %}>{{ listing_states[step] }}</li>
+            {% endfor %}
+        </ol>
+    {% endif %}
+{% endmacro %}
+
+{# A small square photo of a listing or need post: its own photo, or the
+   shared "no photo" image. #}
+{% macro food_thumb(post, size='') -%}
+    <span class="thumb{{ ' thumb-' ~ size if size }}"><img src="{{ post|food_photo }}" alt="" loading="lazy"></span>
+{%- endmacro %}
+
+{# Sort orders as a row of words above a list, the way job boards do it. #}
+{% macro sort_links(sorts, current) -%}
+    <nav class="sort-links" aria-label="Sort">
+        {%- for key, label in sorts.items() %}
+            <a href="{{ filter_url(sort=key) }}" class="{{ 'is-active' if current == key }}"
+               {% if current == key %}aria-current="true"{% endif %}>{{ label }}</a>
+        {%- endfor %}
+    </nav>
+{%- endmacro %}
+
+{# What the search panel is filtering by, each one a link that drops it. #}
+{% macro chosen_filters(chips, reset_url) -%}
+    {% if chips %}
+        <div class="sp-chosen">
+            <span class="sp-label">Selected</span>
+            <div class="sp-chips">
+                {%- for label, url in chips %}
+                    <a class="chip-x" href="{{ url }}" aria-label="Remove {{ label }}">{{ label }}<span aria-hidden="true">×</span></a>
+                {%- endfor %}
+                <a class="sp-reset" href="{{ reset_url }}">Reset all</a>
+            </div>
+        </div>
+    {% endif %}
+{%- endmacro %}
+
+{# A post's deadline the way job boards show it: a D-day badge and the time,
+   orange in its last three hours. #}
+{% macro deadline_chip(post) -%}
+    {% set label = post|dday %}
+    {% if label %}<span class="deadline{{ ' is-soon' if post|closing_soon }}"><b>{{ label }}</b> {{ post|due_time }}</span>{% endif %}
+{%- endmacro %}
+
+{# One listing as a card: photo on top, then the facts in the order people
+   scan them. mode 'feed' is an organization browsing; 'own' is a provider's
+   own list, with its status and what happens next. #}
+{% macro listing_row(meal, mode='feed') %}
+    {% set closed = mode == 'own' and meal.state in ('completed', 'cancelled', 'expired') %}
+    <li class="post{{ ' post-muted' if closed }}">
+        <a class="post-link" href="{{ url_for('meal_detail', meal_id=meal.id) }}">
+            <div class="post-photo">
+                <img src="{{ meal|food_photo }}" alt="" loading="lazy">
+            </div>
+            <div class="post-body">
+                <p class="post-meta">
+                    {% if mode == 'own' %}{{ listing_badge(meal.state) }}{% else %}{{ meal.author_name }}{% endif %}
+                </p>
+                <p class="post-title">{{ meal.title }}</p>
+                <p class="post-key">
+                    {%- if meal.servings %}{{ meal.servings }} servings{% endif %}
+                    {%- if mode != 'own' and meal.km is defined and meal.km is not none %}<span>{{ '%.1f'|format(meal.km) }} km</span>{% endif %}
+                    {%- if mode == 'own' %}<span>{{ categories.get(meal.category, 'Food') }}</span>{% endif -%}
+                </p>
+                {% if meal.pickup_date or meal.pickup_time %}<p class="post-when">Pickup {{ meal|pickup_window }}</p>{% endif %}
+                {% if meal.fit and meal.fit.blocked %}
+                    <p class="post-warn">{{ meal.fit.blocked }}</p>
+                {% elif meal.reason %}
+                    <p class="post-reason">{{ meal.reason }}</p>
+                {% endif %}
+                {% if mode == 'own' %}
+                    {% set next = {
+                        'available': 'Open. Offer it to a suggested organization',
+                        'confirmed': 'Going to ' ~ (meal.matched_name or 'an organization'),
+                        'picked_up': 'Picked up. Waiting for their receipt',
+                        'completed': 'Delivered to ' ~ (meal.matched_name or 'an organization'),
+                    } %}
+                    {% if meal.state == 'requested' %}
+                        <p class="post-next">
+                            {{ meal.waiting ~ ' request' ~ ('s' if meal.waiting != 1) ~ ' to answer' if meal.waiting else 'Offer sent, waiting for an answer' }}
+                        </p>
+                    {% elif next.get(meal.state) %}
+                        <p class="post-next">{{ next[meal.state] }}</p>
+                    {% endif %}
+                {% endif %}
+                {% if mode != 'own' or meal.state in ('available', 'requested') %}
+                    <div class="post-foot">{{ deadline_chip(meal) }}</div>
+                {% endif %}
+            </div>
+        </a>
+    </li>
+{% endmacro %}
+
+{% macro need_badge(state) -%}
+    <span class="status status-need-{{ state }}">{{ need_states.get(state, state) }}</span>
+{%- endmacro %}
+
+{# An organization's need post as one row of a job-board list: who, what,
+   by when, and the button. mode 'board' is a provider browsing; 'mine' is
+   the organization's own list, with how each post is going. #}
+{% macro need_card(need, mode='board') %}
+    <li class="need-row">
+        <div class="need-row-who">
+            {% if mode == 'mine' %}
+                {{ need_badge(need.state) }}
+                <span>Posted {{ need.created_at|time_ago|lower }}</span>
+            {% else %}
+                <strong>{{ need.author_name }}</strong>
+                {% if need.km is defined and need.km is not none %}<span>{{ '%.1f'|format(need.km) }} km</span>{% endif %}
+            {% endif %}
+        </div>
+        <div class="need-row-main">
+            <a class="need-row-photo" href="{{ url_for('need_detail', need_id=need.id) }}" tabindex="-1" aria-hidden="true">
+                <img src="{{ need|food_photo }}" alt="" loading="lazy">
+            </a>
+            <div class="need-row-text">
+                <a class="need-row-title" href="{{ url_for('need_detail', need_id=need.id) }}">{{ need.title }}</a>
+                <p class="need-row-tags">
+                    <span class="tag">{{ need.people }} people</span>
+                    <span class="tag">{{ categories.get(need.category, 'Any food') }}</span>
+                    {% for key in need.avoid_allergens or [] %}<span class="tag tag-red">No {{ key|allergen_label|lower }}</span>{% endfor %}
+                    {% for key in need.diets or [] %}<span class="tag tag-green">{{ diet_options.get(key, key) }}</span>{% endfor %}
+                </p>
+                {% if mode == 'mine' %}
+                    <p class="need-row-note">
+                        {% set count = need.offers|length if need.offers is defined else 0 %}
+                        {% if need.state == 'fulfilled' %}Fulfilled by {{ need.fulfilled_by }}
+                        {% elif count %}{{ count }} offer{{ 's' if count != 1 }} so far
+                        {% else %}No offers yet{% endif %}
+                    </p>
+                {% endif %}
+            </div>
+        </div>
+        <div class="need-row-due">
+            {% if mode != 'mine' or need.state == 'open' %}
+                {% set label = need|dday %}
+                <span class="dday{{ ' is-soon' if need|closing_soon }}">{{ label }}</span>
+                <span class="due">{{ need|due_time }}</span>
+            {% else %}
+                <span class="due">{{ need|deadline_label }}</span>
+            {% endif %}
+        </div>
+        <div class="need-row-action">
+            {% if mode == 'board' %}
+                <a class="btn btn-brand-line btn-sm" href="{{ url_for('new_meal', need=need.id) }}">Offer food</a>
+            {% else %}
+                <a class="btn btn-line btn-sm" href="{{ url_for('need_detail', need_id=need.id) }}">View</a>
+            {% endif %}
+        </div>
+    </li>
+{% endmacro %}

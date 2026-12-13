@@ -1,0 +1,281 @@
+{% extends "base.html" %}
+{% from "_macros.html" import listing_badge, request_badge, need_badge, tags with context %}
+{% block title %}Admin · MealBridge{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>Admin</h1>
+        <p>Approve organizations and keep an eye on listings and donations.</p>
+    </div>
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('analytics') }}">Analytics and impact report</a>
+</div>
+
+<dl class="summary summary-6">
+    <div><dt>Waiting for approval</dt><dd>{{ counts.pending_orgs }}</dd></div>
+    <div><dt>Open listings</dt><dd>{{ counts.open_listings }}</dd></div>
+    <div><dt>Requests in progress</dt><dd>{{ counts.active_requests }}</dd></div>
+    <div><dt>Donations completed</dt><dd>{{ counts.done }}</dd></div>
+    <div><dt>Cancellations</dt><dd>{{ counts.cancelled }}</dd></div>
+    <div><dt>Problems reported</dt><dd>{{ counts.issues }}</dd></div>
+</dl>
+
+<nav class="tabs" aria-label="Admin sections">
+    {% for key, label in tabs.items() %}
+        <a class="tab{{ ' is-active' if key == tab }}" href="{{ url_for('admin', tab=key) }}"
+           {% if key == tab %}aria-current="page"{% endif %}>
+            {{ label }}{% if key == 'approvals' and counts.pending_orgs %}<span class="nav-badge">{{ counts.pending_orgs }}</span>{% endif %}
+        </a>
+    {% endfor %}
+</nav>
+
+{% if tab == 'approvals' %}
+    <nav class="chip-row" aria-label="Filter organizations">
+        {% for key, label in [('all', 'All'), ('pending', 'Waiting'), ('approved', 'Verified'), ('rejected', 'Not approved')] %}
+            <a class="chip-link{{ ' is-active' if show == key }}" href="{{ url_for('admin', tab='approvals', show=key) }}">{{ label }}</a>
+        {% endfor %}
+    </nav>
+
+    {% if people %}
+        <ul class="req-list">
+            {% for person in people %}
+                {% set is_provider = person.role == 'donor' %}
+                <li class="req">
+                    <div class="req-head">
+                        <div>
+                            <p class="req-title"><a href="{{ url_for('profile', uid=person.uid) }}">{{ person|org_name }}</a></p>
+                            <p class="req-sub">
+                                {{ 'Provider' if is_provider else 'Recipient' }}
+                                · {{ (provider_types if is_provider else recipient_types).get(person.org_type, 'type not given') }}
+                                · registered {{ person.created_at|time_ago|lower }}
+                            </p>
+                        </div>
+                        <span class="verify-badge verify-badge-{{ person.state }}">{{ verification_states[person.state] }}</span>
+                    </div>
+                    <dl class="req-facts">
+                        <div><dt>Contact</dt><dd>{{ person.name }}</dd></div>
+                        <div><dt>Email</dt><dd>{{ person.email }}</dd></div>
+                        <div><dt>Phone</dt><dd>{{ person.phone or '-' }}{% if person.phone and not us_phone(person.phone) %} <span class="warn-text">(not a valid US number)</span>{% endif %}</dd></div>
+                        <div><dt>Address</dt><dd>{{ person.location or person.address or '-' }}</dd></div>
+                        {% if is_provider %}
+                            <div><dt>Hours</dt><dd>{{ person.operating_hours or '-' }}</dd></div>
+                        {% else %}
+                            <div><dt>Serves</dt><dd>{{ target_groups.get(person.target_group, '-') }}{% if person.people_served %}, {{ person.people_served }} people{% endif %}</dd></div>
+                        {% endif %}
+                    </dl>
+                    {# Everything they registered, for deciding whether to approve. #}
+                    <details class="more org-more">
+                        <summary><span class="if-closed">View more</span><span class="if-open">View less</span></summary>
+                        <dl class="info">
+                            <div><dt>Organization</dt><dd>{{ person|org_name }}, {{ (provider_types if is_provider else recipient_types).get(person.org_type, 'type not given') }}</dd></div>
+                            {% if is_provider %}
+                                <div><dt>Pickup address</dt><dd>{{ person.location or '-' }}</dd></div>
+                                <div><dt>Operating hours</dt><dd>{{ person.operating_hours or '-' }}</dd></div>
+                                <div><dt>Surplus</dt><dd>{{ availability_options.get(person.availability, '-') }}</dd></div>
+                            {% else %}
+                                <div><dt>Address</dt><dd>{{ person.address or '-' }}</dd></div>
+                                <div><dt>Pickup hours</dt><dd>{{ person.pickup_time or '-' }}</dd></div>
+                                <div><dt>Serves</dt><dd>{{ target_groups.get(person.target_group, '-') }}{% if person.people_served %}, {{ person.people_served }} people{% endif %}</dd></div>
+                                <div><dt>Can take</dt><dd>{{ person.capacity ~ ' servings at a time' if person.capacity else '-' }}</dd></div>
+                                <div><dt>Cold storage</dt><dd>{{ 'Yes' if person.cold_storage else 'No' }}</dd></div>
+                                <div><dt>Food needs</dt><dd>{% if person.food_needs %}{{ tags(person.food_needs, categories) }}{% else %}-{% endif %}{% if person.food_needs_other %}<span class="note">Other: {{ person.food_needs_other }}</span>{% endif %}</dd></div>
+                                <div><dt>Requirements</dt><dd>{% if person.diets %}{{ tags(person.diets, diet_options) }}{% else %}{{ 'No restriction' if person.no_diets else 'Not given' }}{% endif %}</dd></div>
+                                <div><dt>Avoid</dt><dd>{% if person.avoid_allergens %}{{ tags(person.avoid_allergens, allergen_options) }}{% else %}None{% endif %}</dd></div>
+                                <div><dt>Dietary notes</dt><dd>{{ person.dietary_notes or '-' }}</dd></div>
+                            {% endif %}
+                            <div><dt>Contact</dt><dd>{{ person.name }} · {{ person.email }} · {{ person.phone or 'no phone' }}</dd></div>
+                        </dl>
+                    </details>
+                    {% if person.state == 'rejected' and person.rejection_reason %}
+                        <p class="req-message">Reason given: {{ person.rejection_reason }}</p>
+                    {% endif %}
+                    <div class="req-actions">
+                        {% if person.state != 'approved' %}
+                            <form method="post" action="{{ url_for('set_verification', uid=person.uid) }}">
+                                <input type="hidden" name="state" value="approved">
+                                <input type="hidden" name="next" value="{{ request.full_path }}">
+                                <button type="submit" class="btn btn-primary btn-sm">Approve</button>
+                            </form>
+                        {% endif %}
+                        {% if person.state != 'rejected' %}
+                            <details class="more">
+                                <summary>{{ 'Revoke' if person.state == 'approved' else 'Reject' }}</summary>
+                                <form method="post" action="{{ url_for('set_verification', uid=person.uid) }}" class="inline-form">
+                                    <input type="hidden" name="state" value="rejected">
+                                    <input type="hidden" name="next" value="{{ request.full_path }}">
+                                    <label for="reason-{{ person.uid }}">Reason (they'll see it)</label>
+                                    <div class="inline-form-row">
+                                        <input type="text" id="reason-{{ person.uid }}" name="reason" required
+                                               placeholder="e.g. Couldn't confirm the business registration">
+                                        <button type="submit" class="btn btn-ghost">Confirm</button>
+                                    </div>
+                                </form>
+                            </details>
+                        {% endif %}
+                    </div>
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p class="empty empty-small">No organizations here.</p>
+    {% endif %}
+
+{% elif tab == 'listings' %}
+    <nav class="chip-row" aria-label="Filter listings">
+        {% for key, label in [('open', 'Open'), ('confirmed', 'Confirmed'), ('done', 'Handed over'), ('closed', 'Cancelled or expired')] %}
+            <a class="chip-link{{ ' is-active' if state == key }}" href="{{ url_for('admin', tab='listings', state=key) }}">{{ label }}</a>
+        {% endfor %}
+    </nav>
+    {% if listings %}
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Listing</th>
+                        <th scope="col">Provider</th>
+                        <th scope="col" class="num">Servings</th>
+                        <th scope="col">Pickup</th>
+                        <th scope="col">Status</th>
+                        <th scope="col"><span class="sr-only">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for meal in listings %}
+                        <tr>
+                            <td>
+                                <a href="{{ url_for('meal_detail', meal_id=meal.id) }}">{{ meal.title }}</a>
+                                <span class="cell-note">listed {{ meal.created_at|time_ago|lower }}{{ ' · AI drafted' if meal.ai_assisted }}</span>
+                            </td>
+                            <td><a href="{{ url_for('profile', uid=meal.author_uid) }}">{{ meal.author_name }}</a></td>
+                            <td class="num">{{ meal.servings or '-' }}</td>
+                            <td>{{ meal|pickup_window or '-' }}</td>
+                            <td>
+                                {{ listing_badge(meal.state) }}
+                                {% if meal.matched_name %}<span class="cell-note">{{ meal.matched_name }}</span>{% endif %}
+                                {% if meal.cancel_reason %}<span class="cell-note">{{ meal.cancel_reason }}</span>{% endif %}
+                            </td>
+                            <td>
+                                {% if meal.state in ('available', 'requested', 'confirmed') %}
+                                    <details class="more">
+                                        <summary>Withdraw</summary>
+                                        <form method="post" action="{{ url_for('admin_cancel_meal', meal_id=meal.id) }}" class="inline-form">
+                                            <input type="hidden" name="next" value="{{ request.full_path }}">
+                                            <div class="inline-form-row">
+                                                <input type="text" name="reason" aria-label="Reason" placeholder="Reason">
+                                                <button type="submit" class="btn btn-ghost btn-sm">Withdraw</button>
+                                            </div>
+                                        </form>
+                                    </details>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="empty empty-small">No listings here.</p>
+    {% endif %}
+
+{% elif tab == 'needs' %}
+    <nav class="chip-row" aria-label="Filter need posts">
+        {% for key, label in [('all', 'All'), ('open', 'Open'), ('fulfilled', 'Fulfilled'), ('expired', 'Expired'), ('closed', 'Closed')] %}
+            <a class="chip-link{{ ' is-active' if state == key }}" href="{{ url_for('admin', tab='needs', state=key) }}">{{ label }}</a>
+        {% endfor %}
+    </nav>
+    {% if needs %}
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Post</th>
+                        <th scope="col">Organization</th>
+                        <th scope="col" class="num">People</th>
+                        <th scope="col">Deadline</th>
+                        <th scope="col">Status</th>
+                        <th scope="col"><span class="sr-only">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for need in needs %}
+                        <tr>
+                            <td>
+                                <a href="{{ url_for('need_detail', need_id=need.id) }}">{{ need.title }}</a>
+                                <span class="cell-note">{{ categories.get(need.category, 'Food') }} · posted {{ need.created_at|time_ago|lower }}</span>
+                            </td>
+                            <td><a href="{{ url_for('profile', uid=need.author_uid) }}">{{ need.author_name }}</a></td>
+                            <td class="num">{{ need.people }}</td>
+                            <td>{{ need|deadline_label or '-' }}</td>
+                            <td>
+                                {{ need_badge(need.state) }}
+                                {% if need.fulfilled_by %}<span class="cell-note">{{ need.fulfilled_by }}</span>{% endif %}
+                                {% if need.close_reason %}<span class="cell-note">{{ need.close_reason }}</span>{% endif %}
+                            </td>
+                            <td>
+                                {% if need.state == 'open' %}
+                                    <details class="more">
+                                        <summary>Remove</summary>
+                                        <form method="post" action="{{ url_for('close_need', need_id=need.id) }}" class="inline-form">
+                                            <input type="hidden" name="next" value="{{ request.full_path }}">
+                                            <div class="inline-form-row">
+                                                <input type="text" name="reason" aria-label="Reason" placeholder="Reason">
+                                                <button type="submit" class="btn btn-ghost btn-sm">Remove</button>
+                                            </div>
+                                        </form>
+                                    </details>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="empty empty-small">No need posts here.</p>
+    {% endif %}
+
+{% else %}
+    <nav class="chip-row" aria-label="Filter donations">
+        {% for key, meta in filters.items() %}
+            <a class="chip-link{{ ' is-active' if show == key }}" href="{{ url_for('admin', tab='donations', show=key) }}">{{ meta[0] }}</a>
+        {% endfor %}
+    </nav>
+    {% if records %}
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Food</th>
+                        <th scope="col">Provider</th>
+                        <th scope="col">Organization</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Updated</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for req in records %}
+                        <tr>
+                            <td>
+                                <a href="{{ url_for('meal_detail', meal_id=req.meal_id) }}">{{ req.meal_title }}</a>
+                                <span class="cell-note">{{ 'offered by provider' if req.initiated_by == 'provider' else 'requested' }}</span>
+                            </td>
+                            <td>{{ req.owner_name or '-' }}</td>
+                            <td><a href="{{ url_for('profile', uid=req.sender_uid) }}">{{ req.organisation }}</a></td>
+                            <td>
+                                {{ request_badge(req.status) }}
+                                {% if req.verified_via %}<span class="cell-note">{{ verified_via.get(req.verified_via, '') }}</span>{% endif %}
+                                {% if req.receipt_ok == false %}<span class="cell-note text-red">Problem: {{ req.receipt_note or 'no details' }}</span>{% endif %}
+                                {% if req.cancel_reason %}<span class="cell-note">{{ req.cancel_reason }}</span>{% endif %}
+                                {% if req.decline_reason == 'matched_elsewhere' %}<span class="cell-note">went to another organization</span>{% endif %}
+                            </td>
+                            <td>{{ (req.completed_at or req.collected_at or req.cancelled_at or req.responded_at or req.created_at)|time_ago }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="empty empty-small">Nothing here.</p>
+    {% endif %}
+{% endif %}
+{% endblock %}

@@ -1,107 +1,184 @@
 {% extends "base.html" %}
-{% block title %}{{ 'Request a meal' if is_request else 'Share a meal' }} · MealBridge{% endblock %}
+{% block title %}List surplus food · MealBridge{% endblock %}
 
 {% block content %}
-<div class="auth-wrap">
-    <section class="auth-card auth-card-wide">
-        <h1>{{ 'Request a meal' if is_request else 'Share a meal' }}</h1>
-        <p class="auth-sub">Only the approximate area is shown publicly.</p>
+<div class="form-page form-page-wide">
+    <div class="form-head">
+        <h1>{{ 'Offer food' if need else 'List surplus food' }}</h1>
+        <p>Organizations see your district until a pickup is confirmed. Then they get the full address.</p>
+    </div>
 
-        <form method="post" enctype="multipart/form-data" novalidate data-validate>
-            <label for="title">{{ 'What do you need?' if is_request else 'What are you sharing?' }}</label>
-            <input type="text" id="title" name="title" value="{{ form.get('title', '') }}"
-                   placeholder="e.g. {{ 'Warm dinner for a family of four' if is_request else 'Vegetable curry and rice' }}"
-                   required autofocus>
+    {% if need %}
+        <div class="need-banner">
+            <p class="need-banner-kicker">Answering a need post</p>
+            <p class="need-banner-title">{{ need.author_name }}: {{ need.title }}</p>
+            <p class="need-banner-sub">
+                {{ need.people }} people · needed by {{ need|deadline_label }}
+                {%- if need.avoid_allergens %} · can't take {{ need.avoid_allergens|map('allergen_label')|join(', ')|lower }}{% endif %}
+            </p>
+            <p class="need-banner-sub">When you publish, the listing is offered to them straight away.</p>
+        </div>
+    {% endif %}
 
-            <label for="category">Kind of food</label>
-            <select id="category" name="category" required>
-                <option value="" {{ 'selected' if not form.get('category') }}>Choose one…</option>
-                {% for key, label in categories.items() %}
-                    <option value="{{ key }}" {{ 'selected' if form.get('category') == key }}>{{ label }}</option>
-                {% endfor %}
-            </select>
-
-            <label for="location">{{ 'Your area' if is_request else 'Pickup location' }}</label>
-            <input type="text" id="location" name="location" value="{{ form.get('location', '') }}"
-                   placeholder="Street, district, city" required>
-            <p class="field-hint">Others only see the district and city.</p>
-
-            <div class="field-row">
-                <div>
-                    <label for="pickup_date">Pickup day <span class="optional">(optional)</span></label>
-                    <input type="date" id="pickup_date" name="pickup_date"
-                           value="{{ form.get('pickup_date', '') }}" min="{{ today }}">
-                </div>
-                <div>
-                    <label for="pickup_time">Pickup time <span class="optional">(optional)</span></label>
-                    <input type="time" id="pickup_time" name="pickup_time"
-                           value="{{ form.get('pickup_time', '') }}">
-                </div>
+    <section class="assist" data-assistant data-endpoint="{{ url_for('listing_draft') }}">
+        <p class="assist-head">Describe it in your own words {% if ai_enabled %}<span class="ai-tag">AI</span>{% endif %}</p>
+        <p class="assist-hint">One or two sentences are enough. The form below is filled in for you to check.</p>
+        <label class="sr-only" for="assist-text">Describe the food</label>
+        <textarea id="assist-text" rows="3" data-assist-text
+                  placeholder="About 30 portions of kimchi fried rice from lunch catering, in foil trays in the fridge. Pickup today 6 to 8pm. Contains egg and soy."></textarea>
+        <div class="assist-actions">
+            <button type="button" class="btn btn-primary btn-sm" data-assist-run>Fill in the form</button>
+            <span class="assist-status" data-assist-status role="status" aria-live="polite"></span>
+        </div>
+        <div class="assist-result" data-assist-result hidden>
+            <div data-assist-missing-wrap>
+                <p class="assist-result-title">Still to add or check</p>
+                <ul data-assist-missing></ul>
             </div>
-
-            <div class="field-row">
-                <div>
-                    <label for="expires_on">Take this post down after</label>
-                    <input type="date" id="expires_on" name="expires_on"
-                           value="{{ form.get('expires_on', '') }}" min="{{ today }}" required>
-                </div>
-                <div>
-                    <label for="servings">{{ 'People to feed' if is_request else 'Servings' }} <span class="optional">(optional)</span></label>
-                    <input type="number" id="servings" name="servings" min="1" step="1"
-                           value="{{ form.get('servings', '') }}" placeholder="e.g. {{ '4' if is_request else '20' }}">
-                </div>
+            <div data-assist-assumptions-wrap>
+                <p class="assist-result-title">Assumed</p>
+                <ul data-assist-assumptions></ul>
             </div>
-            <p class="field-hint">The post stays up all of that day, then disappears from the feed on its own.</p>
-
-            {% if not is_request %}
-                <div class="field-row">
-                    <div>
-                        <label for="storage">How is it stored?</label>
-                        <select id="storage" name="storage" required>
-                            <option value="" {{ 'selected' if not form.get('storage') }}>Choose one…</option>
-                            {% for key, label in storage_options.items() %}
-                                <option value="{{ key }}" {{ 'selected' if form.get('storage') == key }}>{{ label }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    <div>
-                        <label for="packaging">How is it packaged?</label>
-                        <select id="packaging" name="packaging" required>
-                            <option value="" {{ 'selected' if not form.get('packaging') }}>Choose one…</option>
-                            {% for key, label in packaging_options.items() %}
-                                <option value="{{ key }}" {{ 'selected' if form.get('packaging') == key }}>{{ label }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                </div>
-
-                <fieldset class="check-group">
-                    <legend>Allergens</legend>
-                    <p class="field-hint">Optional — tick everything the food contains.</p>
-                    <div class="check-grid">
-                        {% for key, label in allergen_options.items() %}
-                            <label class="check-item">
-                                <input type="checkbox" name="allergens" value="{{ key }}"
-                                       {{ 'checked' if key in form.get('allergens', []) }}>
-                                <span>{{ label }}</span>
-                            </label>
-                        {% endfor %}
-                    </div>
-                </fieldset>
-            {% endif %}
-
-            <label for="description">Notes <span class="optional">(optional)</span></label>
-            <textarea id="description" name="description" rows="3"
-                      placeholder="{{ 'Dietary needs, allergies, anything worth knowing' if is_request else 'Reheating, portion sizes, anything worth knowing' }}">{{ form.get('description', '') }}</textarea>
-
-            <label for="image">Photo <span class="optional">(optional, max 5 MB)</span></label>
-            <input type="file" id="image" name="image" accept="image/png,image/jpeg,image/gif,image/webp">
-            <img class="image-preview" data-preview hidden alt="Selected photo preview">
-
-            <button type="submit" class="btn btn-primary btn-block">{{ 'Post request' if is_request else 'Share meal' }}</button>
-        </form>
-
-        <p class="auth-alt"><a href="{{ url_for('dashboard') }}">Back to the feed</a></p>
+        </div>
     </section>
+
+    <form method="post" enctype="multipart/form-data" novalidate data-validate data-listing-form>
+        {% set assisted = request.form.get('assisted') if request.form.get('assisted') in ('ai', 'rules') else '' %}
+        <input type="hidden" name="assisted" value="{{ assisted }}" data-ai-flag>
+        {% if errors %}<script type="application/json" data-field-errors>{{ errors|tojson }}</script>{% endif %}
+        {% if need %}<input type="hidden" name="need" value="{{ need.id }}">{% endif %}
+
+        <label for="title">What are you sharing?</label>
+        <input type="text" id="title" name="title" value="{{ form.get('title', '') }}"
+               placeholder="e.g. Vegetable curry and rice" required>
+
+        <div class="field-row">
+            <div>
+                <label for="category">Kind of food</label>
+                <select id="category" name="category" required>
+                    <option value="" {{ 'selected' if not form.get('category') }}>Choose</option>
+                    {% for key, label in categories.items() %}
+                        <option value="{{ key }}" {{ 'selected' if form.get('category') == key }}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="servings">Servings</label>
+                <input type="number" id="servings" name="servings" min="1" step="1"
+                       value="{{ form.get('servings', '') }}" placeholder="30" required>
+            </div>
+        </div>
+
+        <label for="quantity_note">Amount in your words <span class="optional">(optional)</span></label>
+        <input type="text" id="quantity_note" name="quantity_note" value="{{ form.get('quantity_note', '') }}"
+               placeholder="e.g. 3 foil trays, about 6 kg">
+
+        <div class="field-row field-row-3">
+            <div>
+                <label for="pickup_date">Pickup day</label>
+                <input type="date" id="pickup_date" name="pickup_date"
+                       value="{{ form.get('pickup_date', '') }}" min="{{ today }}" required>
+            </div>
+            <div>
+                <label for="pickup_time">From</label>
+                <input type="time" id="pickup_time" name="pickup_time"
+                       value="{{ form.get('pickup_time', '') }}" required>
+            </div>
+            <div>
+                <label for="pickup_until">Until</label>
+                <input type="time" id="pickup_until" name="pickup_until"
+                       value="{{ form.get('pickup_until', '') }}" required>
+            </div>
+        </div>
+
+        <div class="field-row" data-deadline>
+            <div>
+                <label for="expires_on">Takes requests until</label>
+                <input type="date" id="expires_on" name="expires_on"
+                       value="{{ form.get('expires_on', '') }}" min="{{ today }}">
+            </div>
+            <div>
+                <label for="closes_at"><span class="sr-only">Closing </span>Time</label>
+                <input type="time" id="closes_at" name="closes_at" value="{{ form.get('closes_at', '') }}">
+            </div>
+        </div>
+        <p class="field-hint">Your deadline. The listing comes down by itself at this time; leave it to close when the pickup window ends.</p>
+
+        <div class="field-row">
+            <div>
+                <label for="storage">Storage</label>
+                <select id="storage" name="storage" required>
+                    <option value="" {{ 'selected' if not form.get('storage') }}>Choose</option>
+                    {% for key, label in storage_options.items() %}
+                        <option value="{{ key }}" {{ 'selected' if form.get('storage') == key }}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="packaging">Packaging</label>
+                <select id="packaging" name="packaging" required>
+                    <option value="" {{ 'selected' if not form.get('packaging') }}>Choose</option>
+                    {% for key, label in packaging_options.items() %}
+                        <option value="{{ key }}" {{ 'selected' if form.get('packaging') == key }}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        <fieldset class="check-group" data-check-group="allergens">
+            <legend>Allergens</legend>
+            <p class="field-hint">Tick everything it contains. It will never be suggested to organizations that avoid these.</p>
+            <div class="check-grid">
+                {% for key, label in allergen_options.items() %}
+                    <label class="check-item">
+                        <input type="checkbox" name="allergens" value="{{ key }}"
+                               {{ 'checked' if key in form.get('allergens', []) }}>
+                        <span>{{ label }}</span>
+                    </label>
+                {% endfor %}
+            </div>
+        </fieldset>
+
+        <fieldset class="check-group" data-check-group="diets">
+            <legend>Suitable for <span class="optional">(optional)</span></legend>
+            <div class="check-grid">
+                {% for key, label in diet_options.items() %}
+                    <label class="check-item">
+                        <input type="checkbox" name="diets" value="{{ key }}"
+                               {{ 'checked' if key in form.get('diets', []) }}>
+                        <span>{{ label }}</span>
+                    </label>
+                {% endfor %}
+            </div>
+        </fieldset>
+
+        <label for="location">Pickup address</label>
+        <input type="text" id="location" name="location" value="{{ form.get('location', '') }}"
+               placeholder="Street, district, city" required>
+
+        <label for="description">Notes <span class="optional">(optional)</span></label>
+        <textarea id="description" name="description" rows="3"
+                  placeholder="Reheating, portion sizes, where to find you on arrival">{{ form.get('description', '') }}</textarea>
+
+        <label for="image">Photo <span class="optional">(optional)</span></label>
+        <input type="file" id="image" name="image" accept="image/png,image/jpeg,image/gif,image/webp">
+        {% if kept_image %}
+            {# Uploaded with an earlier try that had something to fix. #}
+            <input type="hidden" name="kept_image" value="{{ kept_image }}">
+            <p class="field-hint">Your photo is kept. Choose another file only to replace it.</p>
+        {% endif %}
+        <img class="image-preview" data-preview {{ 'hidden' if not kept_image }}
+             {% if kept_image %}src="{{ kept_image|photo_url }}" data-kept-src="{{ kept_image|photo_url }}"{% endif %}
+             alt="Selected photo preview">
+
+        <label class="check-item check-single review-check" data-review {{ 'hidden' if not assisted }}>
+            <input type="checkbox" name="reviewed" value="yes" {{ 'disabled' if not assisted else 'required' }}>
+            <span>I've checked what the assistant filled in, including allergens.</span>
+        </label>
+
+        <button type="submit" class="btn btn-primary btn-block">Publish listing</button>
+    </form>
+
+    <p class="auth-alt"><a href="{{ url_for('dashboard') }}">Cancel</a></p>
 </div>
 {% endblock %}
